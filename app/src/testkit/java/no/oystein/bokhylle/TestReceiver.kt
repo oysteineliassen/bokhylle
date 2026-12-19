@@ -160,13 +160,15 @@ class TestReceiver : BroadcastReceiver() {
             val json = no.oystein.bokhylle.core.Json.write(mapOf("format" to "bokhylle-analyser", "version" to 1, "book" to manifest?.get("book"), "pages" to entries))
             zip.putNextEntry(java.util.zip.ZipEntry("analyser.json")); zip.write(json.toByteArray()); zip.closeEntry()
         }
-        val before = answers.associate { (k, json) -> byKey.getValue(k).id to no.oystein.bokhylle.core.Json.parse(json) }
+        // Innholdet sammenlignes (felter med null skrives ikke ut igjen, men leses likt).
+        fun canonical(json: String) = no.oystein.bokhylle.core.Json.write(no.oystein.bokhylle.core.Json.parse(json))
+        val before = answers.associate { (k, json) -> byKey.getValue(k).id to canonical(json) }
         val result = resultFile.inputStream().use { no.oystein.bokhylle.backup.PageExchange.importResults(app, book.id, it) }
         val wrongBook = runCatching {
             val other = app.repo.createBook("Annen bok", "")
             try { resultFile.inputStream().use { no.oystein.bokhylle.backup.PageExchange.importResults(app, other, it) } } finally { app.repo.deleteBook(other) }
         }.isFailure
-        val same = before.all { (id, parsed) -> app.db.pages().get(id)?.blocksJson?.let { no.oystein.bokhylle.core.Json.parse(it) } == parsed }
+        val same = before.all { (id, json) -> app.db.pages().get(id)?.blocksJson?.let { canonical(it) } == json }
         Log.d(TAG, "test: sidefil sider=${list.size} deler=${parts.size} bilder=$images oppskrift=${readme && tool && schema} " +
             "medsvar=${answers.size} importert=${result.added} hoppet=${result.skipped} annenbok=$wrongBook uendret=$same")
     }
