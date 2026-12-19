@@ -141,7 +141,8 @@ fun ReviewScreen(bookId: Long, onBack: () -> Unit, onCrop: (Long) -> Unit) {
             header = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        "${pages.size} sider · $flagged flagget. Hold inne og dra for å flytte en side. Trykk på en side for flere valg.",
+                        "${pages.size} sider · $flagged flagget" +
+                            pages.count { it.duplikatAv != null }.let { if (it > 0) " · $it skjult som doble" else "" } + ". Hold inne og dra for å flytte en side. Trykk på en side for flere valg.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -238,6 +239,13 @@ private fun PageThumb(page: Page, dragging: Boolean, onClick: () -> Unit) {
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
+            if (page.duplikatAv != null) {
+                Text(
+                    "Skjult (dobbel)",
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.align(Alignment.Center).background(MaterialTheme.colorScheme.surface).padding(4.dp),
+                )
+            }
             if (page.status == Page.STATUS_NY) {
                 Text(
                     "Venter…",
@@ -285,11 +293,19 @@ private fun PageSheet(page: Page, position: Int, onDismiss: () -> Unit, vm: Revi
                     Text("  ${f.description}", style = MaterialTheme.typography.bodyMedium)
                 }
             }
+            if (page.duplikatAv != null) {
+                Text(
+                    "Skjult: samme side er lagt inn to ganger, og den andre vises i stedet (i leseren og i eksport). " +
+                        "Velg «Vis siden likevel» hvis det ikke er samme side.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
             if (page.sidetallManuelt) Text("Sidetallet er skrevet inn manuelt.", style = MaterialTheme.typography.bodySmall)
             if (page.manuellPlassering) Text("Siden er flyttet manuelt.", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(4.dp))
             SheetAction(Icons.Outlined.Numbers, "Sett sidetall") { editNumber = true }
-            if (page.flagget) SheetAction(Icons.Outlined.TaskAlt, "Godkjenn siden (fjern flagg)") { vm.accept(page, true) }
+            if (page.duplikatAv != null) SheetAction(Icons.Outlined.TaskAlt, "Vis siden likevel") { vm.accept(page, true); onDismiss() }
+            else if (page.flagget) SheetAction(Icons.Outlined.TaskAlt, "Godkjenn siden (fjern flagg)") { vm.accept(page, true) }
             else if (page.godkjent) SheetAction(Icons.Outlined.Flag, "Angre godkjenning") { vm.accept(page, false) }
             // Etter «ferdig kontrollert» finnes ikke bildet fra før beskjæring lenger.
             if (page.originalSti != null) SheetAction(Icons.Outlined.Crop, "Juster beskjæring") { onCrop() }

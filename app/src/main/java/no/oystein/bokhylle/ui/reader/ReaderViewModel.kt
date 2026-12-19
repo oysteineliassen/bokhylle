@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import no.oystein.bokhylle.data.synlig
 import no.oystein.bokhylle.BokhylleApp
 import no.oystein.bokhylle.core.BlockType
 import no.oystein.bokhylle.core.LayoutBlock
@@ -24,7 +25,7 @@ class ReaderViewModel(val bookId: Long, private val app: BokhylleApp) : ViewMode
     private val repo = app.repo
     val book: StateFlow<Book?> = repo.book(bookId).stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val pages: StateFlow<List<Page>?> = repo.pages(bookId)
-        .map { list -> list.filter { it.status == Page.STATUS_FERDIG } }
+        .map { list -> list.filter { it.synlig } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val prefs = app.readerPrefs
 

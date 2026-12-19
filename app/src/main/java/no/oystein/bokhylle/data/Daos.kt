@@ -113,6 +113,9 @@ interface PageDao {
     )
     suspend fun updateOrder(id: Long, index: Int, flagged: Boolean, reasons: String, inferred: String?, number: String?)
 
+    @Query("UPDATE pages SET duplikatAv = :of WHERE id = :id")
+    suspend fun setDuplicate(id: Long, of: Long?)
+
     @Query("UPDATE pages SET layoutJson = :layout WHERE id = :id")
     suspend fun setLayoutJson(id: Long, layout: String)
 
@@ -145,7 +148,7 @@ interface PageDao {
         SELECT p.id AS pageId, p.bookId AS bookId, b.tittel AS tittel, p.oppdagetSidetall AS oppdagetSidetall,
             COALESCE(p.redigertTekst, p.ryddetTekst, p.ocrTekst) AS tekst
         FROM pages p JOIN books b ON b.id = p.bookId
-        WHERE p.sokeTekst LIKE '%' || :query || '%' ESCAPE '\'
+        WHERE p.sokeTekst LIKE '%' || :query || '%' ESCAPE '\' AND p.duplikatAv IS NULL
         ORDER BY b.tittel, p.sorteringsIndeks
         LIMIT :limit
         """,

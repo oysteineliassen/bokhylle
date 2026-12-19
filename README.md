@@ -87,6 +87,9 @@ Uten API-nøkkel (eller uten nett) brukes ML Kit på telefonen. Med nøkkel er C
   eller lagres på telefonen («Lagre figurfilen på telefonen»). Legg den ved i en chat med
   Claude, få tilbake en `.bokhylle-tegninger`-fil, og velg «Importer tegninger». Fotoene tas vare på.
   `verktoy/tegninger.py` pakker ut figurfilen og pakker tegningsfilen.
+- **Doble sider skjules**: er samme bokside lagt inn to ganger (samme sidetall og nesten lik tekst, eller begge uten
+  sidetall og så godt som lik tekst), vises bare den beste (analysert av Claude, ellers sikrest tekstgjenkjenning) i
+  leseren, søk og eksport. Den andre står merket «Skjult (dobbel)» under «Kontroller rekkefølge», med «Vis siden likevel».
 - **Analysere sidene i en chat** (uten API-kreditt): «Analysere sidene i en chat» på bokskjermen lager sidefiler
   (`… bokhylle-sider del 1 av 3.zip`, 20 sider i hver) med sidebildene og samme instruks og skjema som API-et får.
   Legg dem ved i en chat med Claude (én chat per del), og velg «Importer analyser» for filen som kommer tilbake.

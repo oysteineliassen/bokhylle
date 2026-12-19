@@ -18,6 +18,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import no.oystein.bokhylle.data.synlig
 import no.oystein.bokhylle.R
 import no.oystein.bokhylle.app
 import no.oystein.bokhylle.core.BlockType
@@ -110,7 +111,7 @@ class DrawWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     private suspend fun drawBook(bookId: Long): Result {
         if (bookId < 0) return Result.failure()
         val skipped = skippedImages(applicationContext)
-        val figures = app.db.pages().forBook(bookId).filter { it.status == Page.STATUS_FERDIG }
+        val figures = app.db.pages().forBook(bookId).filter { it.synlig }
             .flatMap(::figuresOf)
             // Figurer med en tegning lagt til side har brukeren valgt fotoet for; de tegnes ikke på nytt for hele boka.
             .filter { File(it.block.image!!).name !in skipped && it.block.drawing == null }
@@ -211,7 +212,7 @@ class DrawWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         /** Figurer i boka som kan tegnes på nytt (ikke tegnet ennå, ikke avvist som fotografi, og ikke foto/illustrasjon/logo). */
         fun candidates(context: Context, pages: List<Page>): Int {
             val skipped = skippedImages(context)
-            return pages.filter { it.status == Page.STATUS_FERDIG }.sumOf { p ->
+            return pages.filter { it.synlig }.sumOf { p ->
                 PageLayout.decode(p.layoutJson)?.blocks.orEmpty().count { b ->
                     b.type == BlockType.FIGURE && b.image != null && !PageImages.isDrawing(b.image) && b.drawing == null &&
                         File(b.image!!).name !in skipped && no.oystein.bokhylle.core.FigureKind.shouldRedraw(b)

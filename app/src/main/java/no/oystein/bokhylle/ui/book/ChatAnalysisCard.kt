@@ -31,6 +31,7 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import no.oystein.bokhylle.data.synlig
 import no.oystein.bokhylle.app
 import no.oystein.bokhylle.backup.PageExchange
 import no.oystein.bokhylle.data.Book
@@ -50,7 +51,7 @@ fun ChatAnalysisCard(book: Book, pages: List<Page>) {
     var all by remember { mutableStateOf(false) }
     val list = remember(pages, all) { PageExchange.candidates(pages, all) }
     val parts = remember(list) { PageExchange.parts(list) }
-    val analysed = remember(pages) { pages.count { it.status == Page.STATUS_FERDIG && it.blocksJson != null } }
+    val analysed = remember(pages) { pages.count { it.synlig && it.blocksJson != null } }
     var busy by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(-1) }
 

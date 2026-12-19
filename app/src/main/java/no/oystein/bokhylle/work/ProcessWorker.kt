@@ -14,6 +14,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import no.oystein.bokhylle.data.synlig
 import no.oystein.bokhylle.R
 import no.oystein.bokhylle.app
 import no.oystein.bokhylle.core.PageNumberDetector
@@ -65,7 +66,7 @@ class ProcessWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         if (!book.claudeAuto || !app.claude.hasKey) return
         val waiting = db.claude().openJobs().flatMap { j -> j.sideIder.split(',').mapNotNull { it.toLongOrNull() } }.toSet()
         val fresh = db.pages().forBook(bookId)
-            .filter { it.status == Page.STATUS_FERDIG && it.blocksJson == null && !it.trengerClaude && it.id !in waiting }
+            .filter { it.synlig && it.blocksJson == null && !it.trengerClaude && it.id !in waiting }
             .map { it.id }
         if (fresh.isNotEmpty()) {
             Log.d(TAG, "claude: sender ${fresh.size} nye sider automatisk")

@@ -1,5 +1,6 @@
 package no.oystein.bokhylle.backup
 
+import no.oystein.bokhylle.data.synlig
 import no.oystein.bokhylle.BokhylleApp
 import no.oystein.bokhylle.core.BlockType
 import no.oystein.bokhylle.core.LayoutBlock
@@ -13,7 +14,7 @@ import java.io.OutputStream
 object TxtExporter {
     suspend fun export(app: BokhylleApp, bookId: Long, out: OutputStream) {
         val book = app.db.books().get(bookId) ?: throw BackupFormatException("Fant ikke boka")
-        val layouts = app.db.pages().forBook(bookId).filter { it.status == Page.STATUS_FERDIG }.map { p ->
+        val layouts = app.db.pages().forBook(bookId).filter { it.synlig }.map { p ->
             val base = PageLayout.decode(p.layoutJson) ?: PageLayout(
                 p.ocrTekst.split(Regex("\\n\\s*\\n")).map { it.replace('\n', ' ').trim() }.filter { it.isNotEmpty() }
                     .map { LayoutBlock(BlockType.PARAGRAPH, it) },

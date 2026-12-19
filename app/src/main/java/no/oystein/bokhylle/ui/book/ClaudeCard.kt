@@ -1,5 +1,6 @@
 package no.oystein.bokhylle.ui.book
 
+import no.oystein.bokhylle.data.synlig
 import no.oystein.bokhylle.claude.estimate
 import no.oystein.bokhylle.claude.forPage
 import no.oystein.bokhylle.claude.DrawWorker
@@ -55,7 +56,7 @@ fun ClaudeCard(book: Book, pages: List<Page>, onOpenSettings: () -> Unit) {
     val model = ClaudeModel.of(book.claudeModell)
     var confirm by remember { mutableStateOf<List<Page>?>(null) }
 
-    val ready = pages.filter { it.status == Page.STATUS_FERDIG }
+    val ready = pages.filter { it.synlig }
     val done = ready.count { it.blocksJson != null }
     val waiting = jobs.flatMap { j -> j.sideIder.split(',').mapNotNull { it.toLongOrNull() } }.toSet()
     val missing = ready.filter { it.blocksJson == null && it.id !in waiting }

@@ -48,6 +48,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import no.oystein.bokhylle.data.synlig
 import no.oystein.bokhylle.app
 import no.oystein.bokhylle.core.BlockType
 import no.oystein.bokhylle.core.PageLayout
@@ -62,7 +63,7 @@ data class FigurePair(val page: Page, val photo: String, val drawing: String, va
     val current get() = if (drawingInUse) drawing else photo
 }
 
-fun figurePairs(pages: List<Page>): List<FigurePair> = pages.filter { it.status == Page.STATUS_FERDIG }.flatMap { p ->
+fun figurePairs(pages: List<Page>): List<FigurePair> = pages.filter { it.synlig }.flatMap { p ->
     PageLayout.decode(p.layoutJson)?.blocks.orEmpty().mapNotNull { b ->
         val image = b.image ?: return@mapNotNull null
         if (b.type != BlockType.FIGURE) return@mapNotNull null

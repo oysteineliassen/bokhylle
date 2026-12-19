@@ -1,6 +1,7 @@
 package no.oystein.bokhylle.backup
 
 import android.graphics.Bitmap
+import no.oystein.bokhylle.data.synlig
 import no.oystein.bokhylle.BokhylleApp
 import no.oystein.bokhylle.core.BlockType
 import no.oystein.bokhylle.core.LayoutBlock
@@ -29,7 +30,7 @@ object EpubExporter {
     suspend fun export(app: BokhylleApp, bookId: Long, out: OutputStream, onProgress: (Int, Int) -> Unit = { _, _ -> }) {
         val grayFigures = grayFigures(app)
         val book = app.db.books().get(bookId) ?: throw BackupFormatException("Fant ikke boka")
-        val pages = app.db.pages().forBook(bookId).filter { it.status == Page.STATUS_FERDIG }
+        val pages = app.db.pages().forBook(bookId).filter { it.synlig }
         val chapters = mutableListOf(Chapter(book.tittel))
         val images = mutableListOf<Pair<String, ByteArray>>()
         var openParagraph: StringBuilder? = null // avsnitt som fortsetter på neste side

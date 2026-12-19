@@ -13,6 +13,7 @@ import com.anthropic.models.messages.batches.MessageBatch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import no.oystein.bokhylle.data.synlig
 import no.oystein.bokhylle.app
 import no.oystein.bokhylle.data.ApiUsage
 import no.oystein.bokhylle.data.ClaudeJob
@@ -34,7 +35,7 @@ class ClaudeSubmitWorker(context: Context, params: WorkerParameters) : Coroutine
         val choice = ClaudeModel.of(book.claudeModell)
         // Sider som allerede ligger i en batch som venter, sendes ikke på nytt (ved nytt forsøk etter feil).
         val waiting = app.db.claude().openJobs().flatMap { j -> j.sideIder.split(',').mapNotNull { it.toLongOrNull() } }.toSet()
-        val pages = ids.filter { it !in waiting }.mapNotNull { app.db.pages().get(it) }.filter { it.status == Page.STATUS_FERDIG }
+        val pages = ids.filter { it !in waiting }.mapNotNull { app.db.pages().get(it) }.filter { it.synlig }
         if (pages.isEmpty()) return@withContext Result.success()
         try {
             val client = app.claude.client()

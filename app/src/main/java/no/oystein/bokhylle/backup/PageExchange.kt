@@ -1,6 +1,7 @@
 package no.oystein.bokhylle.backup
 
 import android.util.Base64
+import no.oystein.bokhylle.data.synlig
 import no.oystein.bokhylle.BokhylleApp
 import no.oystein.bokhylle.claude.ClaudeOcr
 import no.oystein.bokhylle.core.Json
@@ -45,7 +46,7 @@ object PageExchange {
 
     /** Sidene som kan sendes: ferdig behandlet, med sidebilde, og (uten [all]) ikke analysert av Claude ennå. */
     fun candidates(pages: List<Page>, all: Boolean): List<Page> =
-        pages.filter { it.status == Page.STATUS_FERDIG && File(it.bildeSti).exists() && (all || it.blocksJson == null) }
+        pages.filter { it.synlig && File(it.bildeSti).exists() && (all || it.blocksJson == null) }
             .sortedBy { it.sorteringsIndeks }
 
     fun parts(pages: List<Page>): List<List<Page>> = pages.chunked(PAGES_PER_PART)

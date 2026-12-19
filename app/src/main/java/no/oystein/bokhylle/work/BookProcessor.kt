@@ -20,6 +20,7 @@ import no.oystein.bokhylle.core.OrderResult
 import no.oystein.bokhylle.core.PageLayout
 import no.oystein.bokhylle.core.PageNumber
 import no.oystein.bokhylle.core.PageNumberDetector
+import no.oystein.bokhylle.core.PageFlag
 import no.oystein.bokhylle.core.PageOrdering
 import no.oystein.bokhylle.core.obj
 import no.oystein.bokhylle.data.Page
@@ -62,13 +63,31 @@ class BookProcessor(private val app: BokhylleApp) {
             else p.copy(oppdagetSidetall = claude[p.id]?.pageNumber?.let(PageNumber::parse)?.label ?: detected[p.id]?.number?.label)
         }
 
-        // 2. Rekkefølge og flagg.
+        // 1b. Samme bokside lagt inn to ganger: den beste beholdes, de andre skjules (vises igjen hvis brukeren godkjenner dem).
+        val hidden = no.oystein.bokhylle.core.Duplicates.hidden(
+            pages.filter { it.status == Page.STATUS_FERDIG }.map { p ->
+                no.oystein.bokhylle.core.Duplicates.Input(
+                    p.id, p.oppdagetSidetall, p.ocrTekst, claude[p.id] != null, p.ocrSikkerhet, p.godkjent,
+                )
+            },
+        )
+
+        // 2. Rekkefølge og flagg. Er en dobbel side skjult, er ikke sidetallet lenger dobbelt.
         val result = analyze(pages)
         val byId = pages.associateBy { it.id }
         val ordered = result.order.mapNotNull { byId[it] }
+        val visibleNumbers = pages.filter { it.id !in hidden }.mapNotNull { it.oppdagetSidetall }.groupingBy { it }.eachCount()
+        val pageFlags = result.flags.mapValues { (id, f) ->
+            val p = byId.getValue(id)
+            when {
+                id in hidden -> emptySet()
+                PageFlag.DUPLIKAT in f && (visibleNumbers[p.oppdagetSidetall] ?: 0) <= 1 -> f - PageFlag.DUPLIKAT
+                else -> f
+            }
+        }
 
         // 3. Sideoppsett i bokas rekkefølge (ML Kit trenger nabosidene for å finne løpende topptekst).
-        val done = ordered.filter { it.status == Page.STATUS_FERDIG }
+        val done = ordered.filter { it.status == Page.STATUS_FERDIG && it.id !in hidden }
         val mlInputs = done.filter { claude[it.id] == null }.mapNotNull { p ->
             val o = ocr[p.id] ?: return@mapNotNull null
             LayoutInput(p.id, o, detected[p.id], ManualRegion.decode(p.manuelleOmrader))
@@ -96,7 +115,7 @@ class BookProcessor(private val app: BokhylleApp) {
         // 4. Lagre bare det som er endret, og bare feltene sorteringen og oppsettet eier.
         var changed = 0
         ordered.forEachIndexed { index, p ->
-            val flags = result.flags[p.id].orEmpty()
+            val flags = pageFlags[p.id].orEmpty()
             val reasons = flags.joinToString(",") { it.name }
             val inferred = result.inferred[p.id]?.label
             val original = byId.getValue(p.id)
@@ -105,6 +124,10 @@ class BookProcessor(private val app: BokhylleApp) {
                 before.utledetSidetall != inferred || before.oppdagetSidetall != original.oppdagetSidetall
             ) {
                 db.pages().updateOrder(p.id, index, flags.isNotEmpty(), reasons, inferred, original.oppdagetSidetall)
+                changed++
+            }
+            if (before.duplikatAv != hidden[p.id]) {
+                db.pages().setDuplicate(p.id, hidden[p.id])
                 changed++
             }
             val layout = layouts[p.id] ?: return@forEachIndexed

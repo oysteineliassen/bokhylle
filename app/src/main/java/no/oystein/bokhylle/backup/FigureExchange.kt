@@ -1,6 +1,7 @@
 package no.oystein.bokhylle.backup
 
 import android.graphics.Bitmap
+import no.oystein.bokhylle.data.synlig
 import no.oystein.bokhylle.BokhylleApp
 import no.oystein.bokhylle.claude.ClaudeDraw
 import no.oystein.bokhylle.core.BlockType
@@ -54,7 +55,7 @@ object FigureExchange {
      * valgt av brukeren; se [FigureKind.shouldRedraw]). Med [includeDrawn] alle figurer, også de som er tegnet,
      * så importen finner dem (nye tegninger erstatter dem).
      */
-    private fun figures(pages: List<Page>, includeDrawn: Boolean = false): List<Figure> = pages.filter { it.status == Page.STATUS_FERDIG }.flatMap { p ->
+    private fun figures(pages: List<Page>, includeDrawn: Boolean = false): List<Figure> = pages.filter { it.synlig }.flatMap { p ->
         val blocks = PageLayout.decode(p.layoutJson)?.blocks.orEmpty()
         val indices = if (includeDrawn) blocks.indices.filter { blocks[it].type == BlockType.FIGURE && blocks[it].image != null && blocks[it].box != null }
         else FigureKind.forExport(blocks, PageImages::isDrawing)
@@ -71,7 +72,7 @@ object FigureExchange {
     fun count(pages: List<Page>) = figures(pages).size
 
     /** Antall figurer som ikke er tegnet og holdes utenfor tegneeksporten (foto, illustrasjon, logo, eller valgt bort). */
-    fun excluded(pages: List<Page>) = pages.filter { it.status == Page.STATUS_FERDIG }.sumOf { p ->
+    fun excluded(pages: List<Page>) = pages.filter { it.synlig }.sumOf { p ->
         PageLayout.decode(p.layoutJson)?.blocks.orEmpty().count { b ->
             val image = b.image
             b.type == BlockType.FIGURE && b.box != null && image != null && !PageImages.isDrawing(image) &&

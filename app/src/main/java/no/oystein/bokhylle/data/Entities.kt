@@ -99,6 +99,8 @@ data class Page(
     val kildeHash: String = "",
     /** Teksten med små bokstaver, for fulltekstsøk. */
     val sokeTekst: String = "",
+    /** Samme bokside er lagt inn to ganger: id-en til siden som vises i stedet (denne skjules). Se Duplicates. */
+    val duplikatAv: Long? = null,
 ) {
     companion object {
         /** Kopiert inn, venter på komprimering og OCR. */
@@ -120,6 +122,9 @@ val Page.visningsTekst: String get() = redigertTekst ?: ryddetTekst ?: ocrTekst
 val Page.sidetall: PageNumber? get() = oppdagetSidetall?.let(PageNumber::parse)
 
 /** Trykt sidetall, eller utledet i parentes. */
+/** Siden vises i leseren og tas med i eksport og analyse: ferdig behandlet og ikke skjult som dobbel. */
+val Page.synlig: Boolean get() = status == Page.STATUS_FERDIG && duplikatAv == null
+
 val Page.sidetallVisning: String? get() = oppdagetSidetall ?: utledetSidetall?.let { "($it)" }
 
 val Page.flagg: Set<PageFlag>
