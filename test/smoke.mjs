@@ -266,6 +266,24 @@ if (+fDrawings !== +drawn) fail('alle figurene skulle nå vært tegninger: ' + f
 assertAlive();
 console.log('Figurfil OK');
 
+// 5b3. Sideanalyse via chat: eksporter sidefilen og importer analysene (sidenes egne svar, så boka ikke endres).
+sh('adb logcat -c');
+sh(`adb shell am broadcast -n ${PKG}/.TestReceiver -a ${PKG}.TEST_PAGES`);
+let pageLine = '';
+for (let i = 0; i < 40 && !pageLine; i++) { await sleep(1500); pageLine = (log().match(/test: sidefil .*/) || [''])[0]; }
+console.log('  ' + (pageLine || 'ingen svar fra sidefiltesten'));
+const pm = pageLine.match(/sider=(\d+) deler=(\d+) bilder=(\d+) oppskrift=(\w+) medsvar=(\d+) importert=(\d+) hoppet=(\d+) annenbok=(\w+) uendret=(\w+)/);
+if (!pm) fail('sidefiltesten ga ikke svar: ' + pageLine);
+const [, pPages, pParts, pImages, pRecipe, pWith, pAdded, pSkipped, pWrongBook, pSame] = pm;
+if (+pPages < 1 || +pParts !== Math.ceil(+pPages / 20)) fail('feil oppdeling av sidefilene: ' + pageLine);
+if (+pImages !== Math.min(+pPages, 20)) fail('sidefilen skulle hatt et bilde per side: ' + pageLine);
+if (pRecipe !== 'true') fail('sidefilen mangler oppskrift, skjema eller sider.py: ' + pageLine);
+if (+pAdded !== +pWith || +pSkipped !== 1) fail('analysene ble ikke lagt inn (eller den ukjente ble ikke hoppet over): ' + pageLine);
+if (pWrongBook !== 'true') fail('analyser for en annen bok ble ikke avvist: ' + pageLine);
+if (pSame !== 'true') fail('importerte analyser endret seg underveis: ' + pageLine);
+assertAlive();
+console.log('Sidefil OK');
+
 // 5c. Dollarkursen fra Norges Bank (ekte nett; en ekstern tjeneste som er nede, skal ikke stoppe testen).
 sh('adb logcat -c');
 sh(`adb shell am broadcast -n ${PKG}/.TestReceiver -a ${PKG}.TEST_RATE`);

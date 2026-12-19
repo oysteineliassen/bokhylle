@@ -181,6 +181,7 @@ fun BookScreen(
             }
 
             if (pages.isNotEmpty() && !b.bilderSlettet) ClaudeCard(b, pages, onSettings)
+            if (pages.isNotEmpty() && !b.bilderSlettet) ChatAnalysisCard(b, pages)
             if (pages.isNotEmpty()) FiguresCard(b, pages, onCompare = { onCompareFigures(bookId) })
             if (pages.isNotEmpty()) StorageCard(b, pages)
             if (pages.isNotEmpty()) {

@@ -123,7 +123,8 @@ object ClaudeOcr {
         return ClaudePageResult(text, layout, input, usage.outputTokens())
     }
 
-    private val SYSTEM_PROMPT = """
+    /** Instruksen for sideanalysen (også i oppskriften for analyse i en chat, se PageExchange). */
+    val SYSTEM_PROMPT = """
         Du får et foto av én side i en trykt bok. Siden er allerede beskåret og rettet opp. Gjengi innholdet som JSON
         etter skjemaet, slik at boka kan leses som e-bok.
 
@@ -160,7 +161,8 @@ object ClaudeOcr {
     """.trimIndent()
 
     private val nullableString = mapOf("type" to listOf("string", "null"))
-    private val SCHEMA: Map<String, Any?> = mapOf(
+    /** JSON-skjemaet for svaret (også i oppskriften for analyse i en chat). */
+    val SCHEMA: Map<String, Any?> = mapOf(
         "type" to "object",
         "additionalProperties" to false,
         "required" to listOf("page_number", "running_header", "running_footer", "continues_from_previous", "continues_to_next", "blocks"),

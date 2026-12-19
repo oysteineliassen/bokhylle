@@ -38,6 +38,7 @@ class TestReceiver : BroadcastReceiver() {
                     "no.oystein.bokhylle.TEST_BACKUP" -> testBackup(app)
                     "no.oystein.bokhylle.TEST_DRAW" -> testDraw(app)
                     "no.oystein.bokhylle.TEST_FIGURES" -> testFigureExchange(app)
+                    "no.oystein.bokhylle.TEST_PAGES" -> testPageExchange(app)
                     "no.oystein.bokhylle.TEST_RATE" -> {
                         val r = no.oystein.bokhylle.claude.ExchangeRates.refresh(app)
                         Log.d(TAG, "test: kurs ${r?.nokPerUnit} dato ${r?.date} format=${no.oystein.bokhylle.claude.formatUsd(0.05)}")
@@ -121,6 +122,53 @@ class TestReceiver : BroadcastReceiver() {
         val after = drawings(app.db.pages().forBook(book.id))
         Log.d(TAG, "test: tegning kandidater=$before status=${info.state} tegnet=$drawn bilde=$size foto=$photoKept " +
             "tilside=$parked igjen=$again etter=$after")
+    }
+
+    /**
+     * Sideanalyse via chat: eksporter første sidefil, lag en analysefil slik Claude i en chat ville gjort (her med
+     * sidenes egne Claude-svar, så boka ikke endres), og importer den. Resultatet skrives til loggen («test: sidefil …»).
+     */
+    private suspend fun testPageExchange(app: BokhylleApp) {
+        val book = app.db.books().all().first { it.tittel == TITLE }
+        val pages = app.db.pages().forBook(book.id)
+        val list = no.oystein.bokhylle.backup.PageExchange.candidates(pages, all = true)
+        val parts = no.oystein.bokhylle.backup.PageExchange.parts(list)
+        val dir = File(app.cacheDir, "sidetest").apply { deleteRecursively(); mkdirs() }
+        val file = File(dir, "sider.zip")
+        file.outputStream().use { no.oystein.bokhylle.backup.PageExchange.export(app, book.id, parts[0], 1, parts.size, it) }
+        var manifest: Map<String, Any?>? = null
+        var images = 0
+        var readme = false
+        var tool = false
+        java.util.zip.ZipInputStream(file.inputStream()).use { zip ->
+            while (true) {
+                val e = zip.nextEntry ?: break
+                if (e.name == "sider.json") manifest = no.oystein.bokhylle.core.Json.parse(String(zip.readBytes())).obj()
+                if (e.name.startsWith("sider/") && e.name.endsWith(".jpg") && zip.readBytes().size > 1000) images++
+                if (e.name == "LES-MEG.md") readme = String(zip.readBytes()).let { it.contains("sider.py pakk") && it.contains("\"blocks\"") }
+                if (e.name == "sider.py") tool = String(zip.readBytes()).contains("def pakk")
+            }
+        }
+        val schema = manifest?.get("schema").obj() != null && (manifest?.get("instructions") as? String)?.isNotEmpty() == true
+        val byKey = pages.associateBy { no.oystein.bokhylle.backup.PageExchange.keyOf(it) }
+        val keys = manifest?.get("pages").arr().mapNotNull { it.obj()?.get("key") as? String }
+        val answers = keys.mapNotNull { k -> byKey[k]?.blocksJson?.let { k to it } }
+        val resultFile = File(dir, "analyser.zip")
+        java.util.zip.ZipOutputStream(resultFile.outputStream()).use { zip ->
+            val entries = answers.map { (k, json) -> mapOf("key" to k, "result" to no.oystein.bokhylle.core.Json.parse(json)) } +
+                mapOf("key" to "finnes-ikke", "result" to mapOf("blocks" to emptyList<Any>()))
+            val json = no.oystein.bokhylle.core.Json.write(mapOf("format" to "bokhylle-analyser", "version" to 1, "book" to manifest?.get("book"), "pages" to entries))
+            zip.putNextEntry(java.util.zip.ZipEntry("analyser.json")); zip.write(json.toByteArray()); zip.closeEntry()
+        }
+        val before = answers.associate { (k, json) -> byKey.getValue(k).id to no.oystein.bokhylle.core.Json.parse(json) }
+        val result = resultFile.inputStream().use { no.oystein.bokhylle.backup.PageExchange.importResults(app, book.id, it) }
+        val wrongBook = runCatching {
+            val other = app.repo.createBook("Annen bok", "")
+            try { resultFile.inputStream().use { no.oystein.bokhylle.backup.PageExchange.importResults(app, other, it) } } finally { app.repo.deleteBook(other) }
+        }.isFailure
+        val same = before.all { (id, parsed) -> app.db.pages().get(id)?.blocksJson?.let { no.oystein.bokhylle.core.Json.parse(it) } == parsed }
+        Log.d(TAG, "test: sidefil sider=${list.size} deler=${parts.size} bilder=$images oppskrift=${readme && tool && schema} " +
+            "medsvar=${answers.size} importert=${result.added} hoppet=${result.skipped} annenbok=$wrongBook uendret=$same")
     }
 
     /**

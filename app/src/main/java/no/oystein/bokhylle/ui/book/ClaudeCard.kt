@@ -76,8 +76,8 @@ fun ClaudeCard(book: Book, pages: List<Page>, onOpenSettings: () -> Unit) {
             Text("Claude-analyse", style = MaterialTheme.typography.titleMedium)
             if (!app.claude.hasKey) {
                 Text(
-                    "Legg inn en API-nøkkel i Innstillinger for å få riktige avsnitt, faktabokser, figurer og fotnoter. " +
-                        "Nå brukes tekstgjenkjenningen på telefonen.",
+                    "Legg inn en API-nøkkel i Innstillinger for å få riktige avsnitt, faktabokser, figurer og fotnoter, " +
+                        "eller analyser sidene i en chat (under). Nå brukes tekstgjenkjenningen på telefonen.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 OutlinedButton(onClick = onOpenSettings) { Text("Åpne innstillinger") }

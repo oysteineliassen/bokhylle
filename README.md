@@ -87,6 +87,10 @@ Uten API-nøkkel (eller uten nett) brukes ML Kit på telefonen. Med nøkkel er C
   eller lagres på telefonen («Lagre figurfilen på telefonen»). Legg den ved i en chat med
   Claude, få tilbake en `.bokhylle-tegninger`-fil, og velg «Importer tegninger». Fotoene tas vare på.
   `verktoy/tegninger.py` pakker ut figurfilen og pakker tegningsfilen.
+- **Analysere sidene i en chat** (uten API-kreditt): «Analysere sidene i en chat» på bokskjermen lager sidefiler
+  (`… bokhylle-sider del 1 av 3.zip`, 20 sider i hver) med sidebildene og samme instruks og skjema som API-et får.
+  Legg dem ved i en chat med Claude (én chat per del), og velg «Importer analyser» for filen som kommer tilbake.
+  `verktoy/sider.py` pakker ut, sjekker og pakker svarene.
 - **Figurtype**: Claude merker hver figur som diagram, kart, graf, tegning, foto, illustrasjon eller logo (logo
   dekker også FSC/PEFC/Svanemerket, forlagslogoer, strekkoder/ISBN og QR-koder). Bare diagrammer, kart, grafer og
   tegninger tas med i figureksporten og «Tegn på nytt» for hele boka; resten beholdes som foto. Figurer analysert
