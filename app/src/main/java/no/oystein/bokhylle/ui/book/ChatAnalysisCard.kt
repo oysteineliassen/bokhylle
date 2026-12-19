@@ -61,18 +61,28 @@ fun ChatAnalysisCard(book: Book, pages: List<Page>) {
         return if (first != null && last != null) "s. $first–$last" else "${part.size} sider"
     }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    // Flere svarfiler kan velges på én gang (én per del); boka bygges om én gang til slutt.
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
         busy = "Legger inn analysene …"
         scope.launch {
             val message = withContext(Dispatchers.IO) {
-                runCatching { context.contentResolver.openInputStream(uri)?.use { PageExchange.importResults(app, book.id, it) } }.fold(
-                    onSuccess = { r ->
-                        if (r == null) "Kunne ikke åpne filen"
-                        else "${r.added} sider lagt inn" + (if (r.skipped > 0) ", ${r.skipped} passet ikke" else "")
-                    },
-                    onFailure = { it.message ?: "Kunne ikke lese filen" },
-                )
+                var added = 0
+                var skipped = 0
+                val errors = mutableListOf<String>()
+                uris.forEachIndexed { i, uri ->
+                    busy = "Legger inn analysene (fil ${i + 1} av ${uris.size}) …"
+                    runCatching { context.contentResolver.openInputStream(uri)?.use { PageExchange.importResults(app, book.id, it, rebuild = false) } }
+                        .onSuccess { r -> if (r == null) errors += "kunne ikke åpne en fil" else { added += r.added; skipped += r.skipped } }
+                        .onFailure { errors += (it.message ?: "kunne ikke lese en fil") }
+                }
+                if (added > 0) {
+                    busy = "Bygger boka om …"
+                    app.processor.rebuild(book.id)
+                }
+                "$added sider lagt inn" + (if (uris.size > 1) " fra ${uris.size} filer" else "") +
+                    (if (skipped > 0) ", $skipped passet ikke" else "") +
+                    (if (errors.isNotEmpty()) ". " + errors.distinct().joinToString("; ") else "")
             }
             busy = null
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()

@@ -86,7 +86,8 @@ object PageExchange {
     /** Resultatet av en import: sider lagt inn, og sider som ikke passet (feil bok, siden er tatt på nytt, ugyldig svar). */
     data class ImportResult(val added: Int, val skipped: Int)
 
-    suspend fun importResults(app: BokhylleApp, bookId: Long, input: InputStream): ImportResult {
+    /** Legger inn analysene; med [rebuild] = false bygges boka ikke om (gjør det én gang etter flere filer). */
+    suspend fun importResults(app: BokhylleApp, bookId: Long, input: InputStream, rebuild: Boolean = true): ImportResult {
         val book = app.db.books().get(bookId) ?: throw BackupFormatException("Fant ikke boka")
         var manifest: Map<String, Any?>? = null
         val files = mutableMapOf<String, String>()
@@ -117,7 +118,7 @@ object PageExchange {
         }
         if (added > 0) {
             app.db.books().touch(bookId)
-            app.processor.rebuild(bookId)
+            if (rebuild) app.processor.rebuild(bookId)
         }
         return ImportResult(added, skipped)
     }

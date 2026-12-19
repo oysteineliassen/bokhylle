@@ -51,20 +51,23 @@ fun FiguresCard(book: Book, pages: List<Page>, onCompare: () -> Unit = {}) {
     if (!hasFigures) return
     var busy by remember { mutableStateOf<String?>(null) }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    // Flere tegningsfiler kan velges på én gang.
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
         busy = "Legger inn tegningene …"
         scope.launch {
             val message = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { FigureExchange.importDrawings(app, book.id, it) }
-                }.fold(
-                    onSuccess = { r ->
-                        if (r == null) "Kunne ikke åpne filen"
-                        else "${r.added} tegninger lagt inn" + (if (r.skipped > 0) ", ${r.skipped} passet ikke" else "")
-                    },
-                    onFailure = { it.message ?: "Kunne ikke lese filen" },
-                )
+                var added = 0
+                var skipped = 0
+                val errors = mutableListOf<String>()
+                for (uri in uris) {
+                    runCatching { context.contentResolver.openInputStream(uri)?.use { FigureExchange.importDrawings(app, book.id, it) } }
+                        .onSuccess { r -> if (r == null) errors += "kunne ikke åpne en fil" else { added += r.added; skipped += r.skipped } }
+                        .onFailure { errors += (it.message ?: "kunne ikke lese en fil") }
+                }
+                "$added tegninger lagt inn" + (if (uris.size > 1) " fra ${uris.size} filer" else "") +
+                    (if (skipped > 0) ", $skipped passet ikke" else "") +
+                    (if (errors.isNotEmpty()) ". " + errors.distinct().joinToString("; ") else "")
             }
             busy = null
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
