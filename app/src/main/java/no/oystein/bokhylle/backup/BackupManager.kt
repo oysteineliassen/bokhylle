@@ -284,12 +284,27 @@ class BackupManager(private val app: BokhylleApp) {
         const val KEEP = 3
 
         /** Er filen en hel sikkerhetskopi (manifest.json) eller én bok (book.json)? null = ingen av delene. */
+        /** Boka en analyse- eller tegningsfil hører til (uuid), og antall sider/tegninger i den. */
+        fun exchangeInfo(input: InputStream, entry: String, list: String): Pair<String?, Int>? = runCatching {
+            ZipInputStream(input.buffered()).use { zip ->
+                while (true) {
+                    val e = zip.nextEntry ?: break
+                    if (e.name != entry) continue
+                    val m = no.oystein.bokhylle.core.Json.parse(String(zip.readBytes())).obj() ?: return@runCatching null
+                    return@runCatching (m["book"] as? String) to m[list].arr().size
+                }
+                null
+            }
+        }.getOrNull()
+
         fun kindOf(input: InputStream): String? = runCatching {
             ZipInputStream(input.buffered()).use { zip ->
                 while (true) {
                     val e = zip.nextEntry ?: break
                     if (e.name == "manifest.json") return@runCatching "backup"
                     if (e.name == "book.json") return@runCatching "book"
+                    if (e.name == "analyser.json") return@runCatching "analyses"
+                    if (e.name == "tegninger.json") return@runCatching "drawings"
                 }
                 null
             }

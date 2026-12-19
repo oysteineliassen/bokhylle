@@ -53,6 +53,7 @@ import no.oystein.bokhylle.backup.RestorePreview
 import no.oystein.bokhylle.backup.RestoreWorker
 import no.oystein.bokhylle.data.Book
 import java.io.File
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -64,6 +65,8 @@ private sealed class Loaded {
     data class BookFile(val info: BookInfo, val existing: Book?) : Loaded()
     data class Backup(val preview: RestorePreview) : Loaded()
     data class Error(val message: String) : Loaded()
+    /** Analyser eller tegninger fra en chat (delt rett til appen): legges inn i boka de hører til. */
+    data class Exchange(val analyses: Boolean, val book: Book, val count: Int) : Loaded()
 }
 
 private enum class BookChoice(val label: String) { REPLACE("Erstatt boka i appen"), KEEP_BOTH("Behold begge"), CANCEL("Avbryt") }
@@ -91,7 +94,16 @@ fun ImportScreen(path: String, undo: Boolean, onBack: () -> Unit, onDone: (bookI
                         Loaded.BookFile(info, app.db.books().all().firstOrNull { it.uuid == info.uuid })
                     }
                     "backup" -> Loaded.Backup(file.inputStream().use { app.backup.preview(it) })
-                    else -> Loaded.Error("Filen er verken en Bokhylle-bok eller en sikkerhetskopi, eller den er skadet.")
+                    "analyses", "drawings" -> {
+                        val analyses = file.inputStream().use { BackupManager.kindOf(it) } == "analyses"
+                        val (uuid, count) = file.inputStream().use {
+                            if (analyses) BackupManager.exchangeInfo(it, "analyser.json", "pages") else BackupManager.exchangeInfo(it, "tegninger.json", "drawings")
+                        } ?: (null to 0)
+                        val book = app.db.books().all().firstOrNull { it.uuid == uuid }
+                        if (book == null) Loaded.Error("Fant ikke boka denne filen hører til. Den er kanskje slettet, eller importert som kopi.")
+                        else Loaded.Exchange(analyses, book, count)
+                    }
+                    else -> Loaded.Error("Filen er verken en Bokhylle-bok, en sikkerhetskopi, analyser eller tegninger, eller den er skadet.")
                 }
             } catch (e: Exception) {
                 Loaded.Error(e.message ?: "Kunne ikke lese filen.")
@@ -146,6 +158,7 @@ fun ImportScreen(path: String, undo: Boolean, onBack: () -> Unit, onDone: (bookI
                         ),
                     )
                 }
+                is Loaded.Exchange -> ExchangeImport(l, path, onDone)
                 is Loaded.Backup -> BackupRestore(l.preview, undo) { mode, use ->
                     progressText = "Gjenoppretter … Det tas først en sikkerhetskopi av biblioteket slik det er nå."
                     work = RestoreWorker.enqueue(
@@ -159,6 +172,46 @@ fun ImportScreen(path: String, undo: Boolean, onBack: () -> Unit, onDone: (bookI
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ExchangeImport(l: Loaded.Exchange, path: String, onDone: (Long?) -> Unit) {
+    val context = LocalContext.current
+    val app = context.app
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    Text(if (l.analyses) "Analyser fra en chat" else "Tegninger fra en chat", style = MaterialTheme.typography.headlineSmall)
+    Text("«${l.book.tittel}»: ${l.count} ${if (l.analyses) "sider" else "tegninger"} i filen.")
+    result?.let { Text(it) }
+    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (result == null) {
+        Button(
+            enabled = !busy,
+            onClick = {
+                busy = true
+                scope.launch {
+                    result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            File(path).inputStream().use {
+                                if (l.analyses) no.oystein.bokhylle.backup.PageExchange.importResults(app, l.book.id, it).let { r -> r.added to r.skipped }
+                                else no.oystein.bokhylle.backup.FigureExchange.importDrawings(app, l.book.id, it).let { r -> r.added to r.skipped }
+                            }
+                        }.fold(
+                            onSuccess = { (added, skipped) ->
+                                "$added ${if (l.analyses) "sider" else "tegninger"} lagt inn" + (if (skipped > 0) ", $skipped passet ikke" else "") + "."
+                            },
+                            onFailure = { "Det gikk ikke: ${it.message ?: "kunne ikke lese filen"}" },
+                        )
+                    }
+                    busy = false
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Legg inn i boka") }
+    } else {
+        Button(onClick = { onDone(l.book.id) }, modifier = Modifier.fillMaxWidth()) { Text("Åpne boka") }
     }
 }
 
