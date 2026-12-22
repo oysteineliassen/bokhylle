@@ -178,6 +178,51 @@ for (let i = 0; i < 60 && !orientLine; i++) { await sleep(1000); orientLine = (l
 console.log('  ' + (orientLine || 'ingen svar fra retningssjekken'));
 if (!/retning: 0 av/.test(orientLine)) fail('retningssjekken snudde sider som allerede sto riktig: ' + orientLine);
 assertAlive();
+// Velg sider etter sidetall og eksporter dem. Valget skal kunne avsluttes med «tilbake».
+tap(await need(/^Velg sider$/, 'knappen Velg sider'));
+tap(await need(/^Skriv sidetall$/, 'knappen Skriv sidetall'));
+tap(await need(/^F\.eks\. 407/, 'feltet for sidetall'));
+type('9-10');
+await need(/^2 sider funnet$/, 'sidene som ble funnet');
+await hideKeyboard();
+tap(await need(/^Velg$/, 'Velg'));
+await need(/^2 valgt$/, 'antall valgte');
+shot('4b-valgt');
+tap(await need(/^Eksporter valgte til chat$/, 'eksportknappen'));
+await need(/^Analyser 2 sider på nytt$/, 'eksportvinduet');
+await need(/^Del sidefil 1$/, 'Del-knappen');
+shot('4c-eksport');
+tap(await need(/^Lukk$/, 'Lukk'));
+sh('adb shell input keyevent KEYCODE_BACK');
+await need(/^Velg sider$/, 'kontrollskjermen etter avsluttet valg');
+const [W, H] = sh('adb shell wm size').match(/(\d+)x(\d+)/).slice(1).map(Number);
+// Plassen i rutenettet huskes etter beskjæring. Større visning, så ni sider ikke får plass på skjermen.
+sh('adb shell wm density 600');
+await sleep(2500);
+const scrollDown = () => sh(`adb shell input swipe ${W >> 1} ${Math.round(H * 0.75)} ${W >> 1} ${Math.round(H * 0.25)} 250`);
+for (let k = 0; k < 5; k++) { scrollDown(); await sleep(500); }
+if (await waitFor((n) => /^Bare flaggede/.test(n.text), 1500)) fail('rutenettet lot seg ikke rulle');
+tap(await need(/^Side \(?10\)?$/, 'side 10 nederst'));
+await sleep(1000);
+scrollDown();
+tap(await need(/^\s*Juster beskjæring$/, 'Juster beskjæring'));
+await need(/^Beskjær side \(?10\)?$/, 'beskjæringen av side 10');
+sh('adb shell input keyevent KEYCODE_BACK');
+await need(/^Side \(?10\)?$/, 'side 10 etter beskjæring (plassen ble glemt)');
+// Bla til siden før i beskjæringen.
+tap(await need(/^Side \(?10\)?$/, 'side 10'));
+await sleep(1000);
+scrollDown();
+tap(await need(/^\s*Juster beskjæring$/, 'Juster beskjæring'));
+tap(await need(/^Forrige side$/, 'Forrige side'));
+await need(/^Beskjær side \(?9\)?$/, 'beskjæringen av side 9');
+await need(/^Lagre og neste$/, 'Lagre og neste');
+shot('4d-beskjaer');
+sh('adb shell input keyevent KEYCODE_BACK');
+await need(/^Side \(?9\)?$/, 'side 9 etter beskjæring');
+sh('adb shell wm density reset');
+await sleep(2500);
+assertAlive();
 sh('adb shell input keyevent KEYCODE_BACK');
 console.log('Sortering og kontrollskjerm OK');
 
@@ -300,7 +345,6 @@ sh(`adb shell am start -W -n ${PKG}/.MainActivity`);
 tap(await need(/^Testbok OCR$/, 'testboka', 20000));
 tap(await need(/^Les$/, 'Les-knappen'));
 await need(/Tekst fra Claude for side/, 'teksten i leseren', 20000);
-const [W, H] = sh('adb shell wm size').match(/(\d+)x(\d+)/).slice(1).map(Number);
 const before = visible();
 sh(`adb shell input tap ${Math.round(W * 0.9)} ${Math.round(H / 2)}`);
 await sleep(1500);

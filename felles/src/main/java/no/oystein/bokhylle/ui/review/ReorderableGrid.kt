@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -42,11 +43,12 @@ fun <T> ReorderableGrid(
     contentPadding: PaddingValues = PaddingValues(8.dp),
     header: (@Composable () -> Unit)? = null,
     dragEnabled: Boolean = true,
+    state: LazyGridState = rememberLazyGridState(),
     content: @Composable (item: T, dragging: Boolean) -> Unit,
 ) {
-    val state = rememberLazyGridState()
     val scope = rememberCoroutineScope()
-    val local = remember { mutableStateListOf<T>() }
+    // Fylt fra første tegning: et tomt rutenett ville glemt hvor man var når skjermen åpnes igjen.
+    val local = remember { mutableStateListOf<T>().apply { addAll(items) } }
     var draggingKey by remember { mutableStateOf<Long?>(null) }
     // Ny rekkefølge fra databasen når ingen drar.
     LaunchedEffect(items, draggingKey) { if (draggingKey == null) { local.clear(); local.addAll(items) } }

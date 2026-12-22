@@ -1,6 +1,8 @@
 package no.oystein.bokhylle.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -74,8 +76,11 @@ fun BokhylleNavHost(openBookId: Long? = null, importFile: String? = null, onOpen
             FigureCompareScreen(bookId = entry.arguments!!.getLong("id"), onBack = { nav.popBackStack() })
         }
         composable("kontroll/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+            val shown by entry.savedStateHandle.getStateFlow<Long?>("side", null).collectAsState()
             ReviewScreen(
                 bookId = entry.arguments!!.getLong("id"),
+                goTo = shown,
+                onWent = { entry.savedStateHandle["side"] = null },
                 onBack = { nav.popBackStack() },
                 onCrop = { nav.navigate(Routes.crop(it)) },
             )
@@ -118,7 +123,11 @@ fun BokhylleNavHost(openBookId: Long? = null, importFile: String? = null, onOpen
             SettingsScreen(onBack = { nav.popBackStack() }, onImport = { path, undo -> nav.navigate(Routes.import(path, undo)) })
         }
         composable("beskjaer/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
-            CropScreen(pageId = entry.arguments!!.getLong("id"), onBack = { nav.popBackStack() })
+            CropScreen(
+                startId = entry.arguments!!.getLong("id"),
+                onBack = { nav.popBackStack() },
+                onShow = { nav.previousBackStackEntry?.savedStateHandle?.set("side", it) },
+            )
         }
     }
 }

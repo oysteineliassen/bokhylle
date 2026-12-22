@@ -143,7 +143,9 @@ class BookRepository(
     }
 
     /** Nye hjørner: siden beskjæres og leses på nytt i bakgrunnen. */
-    suspend fun recrop(page: Page, quad: Quad) {
+    suspend fun recrop(pageId: Long, quad: Quad) {
+        // Siden hentes på nytt: boka kan ha blitt bygget om i bakgrunnen mens utsnittet ble justert.
+        val page = db.pages().get(pageId) ?: return
         db.pages().update(
             page.copy(
                 beskjaering = quad.encode(),

@@ -57,11 +57,11 @@ object PageExchange {
         return "$name $PAGES_EXTENSION" + (if (parts > 1) " del $part av $parts" else "") + ".zip"
     }
 
-    suspend fun export(app: BokhylleApp, bookId: Long, pages: List<Page>, part: Int, parts: Int, out: OutputStream): Int {
+    suspend fun export(app: BokhylleApp, bookId: Long, pages: List<Page>, part: Int, parts: Int, out: OutputStream, again: Boolean = false): Int {
         val book = app.db.books().get(bookId) ?: throw BackupFormatException("Fant ikke boka")
         ZipOutputStream(out.buffered()).use { zip ->
             fun put(name: String, bytes: ByteArray) { zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry() }
-            put("LES-MEG.md", recipe(book.tittel, pages.size, part, parts).toByteArray())
+            put("LES-MEG.md", recipe(book.tittel, pages.size, part, parts, again).toByteArray())
             app.assets.open(TOOL).use { put(TOOL, it.readBytes()) }
             val entries = pages.map { p ->
                 val key = keyOf(p)
@@ -123,8 +123,13 @@ object PageExchange {
         return ImportResult(added, skipped)
     }
 
+    /** For sider brukeren selv har valgt ut. */
+    private const val AGAIN = "Brukeren har valgt ut disse sidene for å få dem lest på nytt, som oftest fordi ord manglet sist. " +
+        "Les derfor hver side ord for ord, også helt ut mot kantene og nederst på siden, og sammenlign svaret med bildet " +
+        "før du går videre. Er ord kuttet av kanten på selve bildet, så si fra til brukeren hvilke sider det gjelder.\n\n        "
+
     /** Oppskriften som ligger først i sidefilen (LES-MEG.md). */
-    private fun recipe(title: String, count: Int, part: Int, parts: Int) = """
+    private fun recipe(title: String, count: Int, part: Int, parts: Int, again: Boolean) = """
         # Oppgave: analyser sidene i «$title»${if (parts > 1) " (del $part av $parts)" else ""}
 
         Denne zip-filen er eksportert fra Bokhylle, en Android-app som gjør fotograferte bøker om til e-bøker.
@@ -132,7 +137,7 @@ object PageExchange {
         faktabokser, figurer, fotnoter), slik at boka kan leses som e-bok, og levere en ny zip-fil som brukeren
         importerer i appen med «Importer analyser». Gjør hele jobben uten å spørre først, og svar brukeren på norsk.
 
-        ## Fremgangsmåte
+        ${if (again) AGAIN else ""}## Fremgangsmåte
 
         1. Pakk ut filen (Python 3, ingen ekstra pakker):
            `python3 sider.py pakk-ut "<denne filen>" arbeid/`

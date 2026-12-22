@@ -1,5 +1,22 @@
 package no.oystein.bokhylle.ui.review
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import no.oystein.bokhylle.backup.PageExchange
+import no.oystein.bokhylle.core.PagePicker
+import no.oystein.bokhylle.data.Book
+import no.oystein.bokhylle.ui.book.PageFileRows
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -95,6 +112,13 @@ class ReviewViewModel(val bookId: Long, private val app: BokhylleApp) : ViewMode
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val book = app.db.books().observe(bookId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** Sidene som er valgt for ny analyse; null når man ikke velger. Ligger her, så valget overlever turen innom beskjæring. */
+    val chosen = MutableStateFlow<Set<Long>?>(null)
+    fun choose(ids: Collection<Long>) { chosen.value = chosen.value.orEmpty() + ids }
+    fun toggle(id: Long) { chosen.value = chosen.value.orEmpty().let { if (id in it) it - id else it + id } }
+
     fun move(order: List<Long>, moved: Long) = viewModelScope.launch { repo.moveTo(bookId, order, moved) }
     fun delete(page: Page) = viewModelScope.launch { repo.deletePage(page) }
     fun setNumber(page: Page, number: PageNumber?) = viewModelScope.launch { repo.setPageNumber(page, number) }
@@ -110,12 +134,16 @@ class ReviewViewModel(val bookId: Long, private val app: BokhylleApp) : ViewMode
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ReviewScreen(bookId: Long, onBack: () -> Unit, onCrop: (Long) -> Unit) {
+fun ReviewScreen(bookId: Long, goTo: Long?, onWent: () -> Unit, onBack: () -> Unit, onCrop: (Long) -> Unit) {
     val context = LocalContext.current
     val vm: ReviewViewModel = viewModel(key = "kontroll-$bookId") { ReviewViewModel(bookId, context.app) }
     val pages by vm.pages.collectAsState()
     val missing by vm.missing.collectAsState()
-    var onlyFlagged by remember { mutableStateOf(false) }
+    val chosen by vm.chosen.collectAsState()
+    val book by vm.book.collectAsState()
+    var numbersDialog by remember { mutableStateOf(false) }
+    var exportDialog by remember { mutableStateOf(false) }
+    var onlyFlagged by rememberSaveable { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Long?>(null) }
     var missingDialog by remember { mutableStateOf<MissingPages?>(null) }
     val flagged = pages.count { it.flagget }
@@ -124,25 +152,56 @@ fun ReviewScreen(bookId: Long, onBack: () -> Unit, onCrop: (Long) -> Unit) {
     }.collectAsState(initial = null)
     val shown = if (onlyFlagged) pages.filter { it.flagget } else pages
 
+    // Bladde man videre i beskjæringen, står rutenettet på den siste siden når man kommer tilbake.
+    val grid = rememberLazyGridState()
+    LaunchedEffect(goTo, shown.isEmpty()) {
+        val id = goTo ?: return@LaunchedEffect
+        if (shown.isEmpty()) return@LaunchedEffect
+        val index = shown.indexOfFirst { it.id == id }
+        val visible = snapshotFlow { grid.layoutInfo.visibleItemsInfo }.first { it.isNotEmpty() }
+        if (index >= 0 && visible.none { it.key == id }) grid.scrollToItem(index + 1)
+        onWent()
+    }
+    BackHandler(enabled = chosen != null) { vm.chosen.value = null }
+
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Kontroller rekkefølge") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tilbake") } },
-            )
+            val picked = chosen
+            if (picked == null) {
+                TopAppBar(
+                    title = { Text("Kontroller rekkefølge") },
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tilbake") } },
+                    actions = { TextButton(onClick = { vm.choose(emptyList()) }) { Text("Velg sider") } },
+                )
+            } else {
+                TopAppBar(
+                    title = { Text("${picked.size} valgt") },
+                    navigationIcon = { IconButton(onClick = { vm.chosen.value = null }) { Icon(Icons.Default.Close, "Avslutt valg") } },
+                    actions = { TextButton(onClick = { numbersDialog = true }) { Text("Skriv sidetall") } },
+                )
+            }
+        },
+        bottomBar = {
+            chosen?.let { picked ->
+                Button(
+                    enabled = picked.isNotEmpty(), onClick = { exportDialog = true },
+                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+                ) { Text("Eksporter valgte til chat") }
+            }
         },
     ) { padding ->
         ReorderableGrid(
             items = shown,
             key = { it.id },
             onMove = { order, moved -> vm.move(order, moved) },
-            dragEnabled = !onlyFlagged,
+            dragEnabled = !onlyFlagged && chosen == null,
+            state = grid,
             modifier = Modifier.fillMaxSize().padding(padding),
             header = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         "${pages.size} sider · $flagged flagget" +
-                            pages.count { it.duplikatAv != null }.let { if (it > 0) " · $it skjult som doble" else "" } + ". Hold inne og dra for å flytte en side. Trykk på en side for flere valg.",
+                            pages.count { it.duplikatAv != null }.let { if (it > 0) " · $it skjult som doble" else "" } + if (chosen != null) ". Trykk på sidene som skal analyseres på nytt." else ". Hold inne og dra for å flytte en side. Trykk på en side for flere valg.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -184,8 +243,14 @@ fun ReviewScreen(bookId: Long, onBack: () -> Unit, onCrop: (Long) -> Unit) {
                     }
                 }
             },
-        ) { page, dragging -> PageThumb(page, dragging, onClick = { selected = page.id }) }
+        ) { page, dragging -> 
+            PageThumb(page, dragging, chosen = chosen?.contains(page.id), onClick = { if (chosen != null) vm.toggle(page.id) else selected = page.id })
+        }
     }
+
+    if (numbersDialog) NumbersDialog(pages, onDismiss = { numbersDialog = false }) { vm.choose(it); numbersDialog = false }
+    val exportBook = book
+    if (exportDialog && exportBook != null) ExportDialog(exportBook, pages.filter { it.id in chosen.orEmpty() }) { exportDialog = false }
 
     selected?.let { id ->
         val page = pages.firstOrNull { it.id == id }
@@ -195,6 +260,7 @@ fun ReviewScreen(bookId: Long, onBack: () -> Unit, onCrop: (Long) -> Unit) {
             onDismiss = { selected = null },
             vm = vm,
             onCrop = { selected = null; onCrop(page.id) },
+            onChoose = { selected = null; vm.choose(listOf(page.id)) },
         )
     }
 
@@ -220,15 +286,66 @@ fun ReviewScreen(bookId: Long, onBack: () -> Unit, onCrop: (Long) -> Unit) {
     }
 }
 
+/** Velg sider ved å skrive sidetallene, så man slipper å lete dem opp i en lang bok. */
 @Composable
-private fun PageThumb(page: Page, dragging: Boolean, onClick: () -> Unit) {
+private fun NumbersDialog(pages: List<Page>, onDismiss: () -> Unit, onDone: (List<Long>) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val result = remember(text, pages) { PagePicker.find(text, pages.map { it.sidetallVisning }) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Hvilke sider?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(text, { text = it }, label = { Text("F.eks. 407, 408, 412-415") })
+                if (result.found.isNotEmpty()) Text("${result.found.size} ${if (result.found.size == 1) "side" else "sider"} funnet", style = MaterialTheme.typography.bodySmall)
+                if (result.missing.isNotEmpty()) {
+                    Text("Finnes ikke i boka: ${result.missing.joinToString(", ")}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = result.found.isNotEmpty(), onClick = { onDone(result.found.map { pages[it].id }) }) { Text("Velg") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Avbryt") } },
+    )
+}
+
+@Composable
+private fun ExportDialog(book: Book, picked: List<Page>, onDismiss: () -> Unit) {
+    val list = remember(picked) { PageExchange.candidates(picked, all = true) }
+    val parts = remember(list) { PageExchange.parts(list) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    val waiting = picked.count { it.status == Page.STATUS_NY }
+    val left = picked.size - list.size - waiting
+    val edited = list.count { it.redigertTekst != null }
+    AlertDialog(
+        onDismissRequest = { if (busy == null) onDismiss() },
+        title = { Text("Analyser ${list.size} ${if (list.size == 1) "side" else "sider"} på nytt") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Legg ${if (parts.size > 1) "filene ved i en chat med Claude (én chat per fil)" else "filen ved i en chat med Claude"}, " +
+                        "og legg inn svaret med «Importer analyser» på bokskjermen. Det nye svaret erstatter det gamle.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (waiting > 0) Text("$waiting av sidene behandles fortsatt etter beskjæringen og er ikke med. De dukker opp her når de er klare.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                if (left > 0) Text("$left av sidene er skjult som doble eller kunne ikke leses, og er ikke med.", style = MaterialTheme.typography.bodySmall)
+                if (edited > 0) Text("$edited av sidene har tekst du har rettet selv i leseren. Den vises fortsatt i stedet for det nye svaret.", style = MaterialTheme.typography.bodySmall)
+                busy?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                PageFileRows(book, parts, busy, { busy = it }, chosen = true)
+            }
+        },
+        confirmButton = { TextButton(enabled = busy == null, onClick = onDismiss) { Text("Lukk") } },
+    )
+}
+
+@Composable
+private fun PageThumb(page: Page, dragging: Boolean, chosen: Boolean?, onClick: () -> Unit) {
     val flagged = page.flagget
     Column(
         Modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(if (dragging) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+            .background(if (dragging || chosen == true) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
             .then(if (flagged) Modifier.border(BorderStroke(3.dp, Accent.flag), RoundedCornerShape(6.dp)) else Modifier)
-            .clickable(onClick = onClick)
+            .then(if (chosen != null) Modifier.toggleable(chosen, onValueChange = { onClick() }) else Modifier.clickable(onClick = onClick))
             .padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -239,6 +356,12 @@ private fun PageThumb(page: Page, dragging: Boolean, onClick: () -> Unit) {
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
+            if (chosen == true) {
+                Icon(
+                    Icons.Default.CheckCircle, contentDescription = "Valgt", tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.align(Alignment.TopStart).background(MaterialTheme.colorScheme.surface, CircleShape).size(28.dp),
+                )
+            }
             if (page.duplikatAv != null) {
                 Text(
                     "Skjult (dobbel)",
@@ -271,7 +394,7 @@ private fun PageThumb(page: Page, dragging: Boolean, onClick: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PageSheet(page: Page, position: Int, onDismiss: () -> Unit, vm: ReviewViewModel, onCrop: () -> Unit) {
+private fun PageSheet(page: Page, position: Int, onDismiss: () -> Unit, vm: ReviewViewModel, onCrop: () -> Unit, onChoose: () -> Unit) {
     var editNumber by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -309,6 +432,7 @@ private fun PageSheet(page: Page, position: Int, onDismiss: () -> Unit, vm: Revi
             else if (page.godkjent) SheetAction(Icons.Outlined.Flag, "Angre godkjenning") { vm.accept(page, false) }
             // Etter «ferdig kontrollert» finnes ikke bildet fra før beskjæring lenger.
             if (page.originalSti != null) SheetAction(Icons.Outlined.Crop, "Juster beskjæring") { onCrop() }
+            SheetAction(Icons.Outlined.TaskAlt, "Velg til ny analyse") { onChoose() }
             // Hele originalbildet snus; et oppslag deles på nytt etterpå.
             if (page.originalSti != null) SheetAction(Icons.Outlined.RotateRight, "Roter bildet 90° med klokka") { vm.rotate(page, 90); onDismiss() }
             SheetAction(Icons.Outlined.Image, "Bruk som omslag") { vm.setCover(page); onDismiss() }

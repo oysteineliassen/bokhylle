@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -22,9 +24,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,21 +40,33 @@ import kotlinx.coroutines.withContext
 import no.oystein.bokhylle.app
 import no.oystein.bokhylle.core.Quad
 import no.oystein.bokhylle.data.Page
+import no.oystein.bokhylle.data.sidetallVisning
 import no.oystein.bokhylle.image.ImageOps
 import java.io.File
 
-/** Viser hele originalbildet med sidens fire hjørner, som kan dras på plass. */
+/**
+ * Viser hele originalbildet med sidens fire hjørner, som kan dras på plass. Man kan gå rett videre til neste side;
+ * [onShow] sier fra om siden som vises, så kontrollskjermen kan stå der etterpå.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CropScreen(pageId: Long, onBack: () -> Unit) {
+fun CropScreen(startId: Long, onBack: () -> Unit, onShow: (Long) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var pageId by rememberSaveable { mutableLongStateOf(startId) }
+    // Sidene i bokas rekkefølge, som den var da skjermen ble åpnet.
+    var order by remember { mutableStateOf<List<Long>>(emptyList()) }
     var page by remember { mutableStateOf<Page?>(null) }
     var imageSize by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var quad by remember { mutableStateOf(Quad.FULL) }
 
     LaunchedEffect(pageId) {
+        page = null
+        imageSize = null
         val p = context.app.repo.page(pageId) ?: return@LaunchedEffect onBack()
+        if (order.isEmpty()) {
+            order = context.app.db.pages().forBook(p.bookId).filter { it.originalSti != null }.sortedBy { it.sorteringsIndeks }.map { it.id }
+        }
         page = p
         quad = Quad.decode(p.beskjaering) ?: Quad.FULL
         val path = p.originalSti ?: p.bildeSti
@@ -60,11 +77,25 @@ fun CropScreen(pageId: Long, onBack: () -> Unit) {
         }
     }
 
+    val at = order.indexOf(pageId)
+    val previous = if (at > 0) order[at - 1] else null
+    val next = if (at >= 0) order.getOrNull(at + 1) else null
+    fun show(id: Long) { pageId = id; onShow(id) }
+    fun save(then: () -> Unit) {
+        val id = pageId
+        val q = quad
+        scope.launch { context.app.repo.recrop(id, q); then() }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Juster beskjæring") },
+                title = { Text(page?.let { "Beskjær side ${it.sidetallVisning ?: "uten tall"}" } ?: "Juster beskjæring") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tilbake") } },
+                actions = {
+                    IconButton(enabled = previous != null, onClick = { previous?.let(::show) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Forrige side") }
+                    IconButton(enabled = next != null, onClick = { next?.let(::show) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Neste side") }
+                },
             )
         },
     ) { padding ->
@@ -73,7 +104,9 @@ fun CropScreen(pageId: Long, onBack: () -> Unit) {
         Column(Modifier.fillMaxSize().padding(padding).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Dra hjørnene til sidens kanter. Siden rettes opp og leses på nytt når du lagrer.", style = MaterialTheme.typography.bodyMedium)
             if (p != null && size != null && size.first > 0) {
-                QuadEditor(File(p.originalSti ?: p.bildeSti), size.first, size.second, quad, { quad = it }, Modifier.fillMaxWidth().weight(1f))
+                key(p.id) {
+                    QuadEditor(File(p.originalSti ?: p.bildeSti), size.first, size.second, quad, { quad = it }, Modifier.fillMaxWidth().weight(1f))
+                }
                 val valid = quad.isConvex() && quad.area() > 0.02f
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(onClick = { quad = Quad.FULL }, modifier = Modifier.weight(1f)) { Text("Hele bildet") }
@@ -92,11 +125,10 @@ fun CropScreen(pageId: Long, onBack: () -> Unit) {
                         },
                         modifier = Modifier.weight(1f),
                     ) { Text("Finn kanter") }
-                    Button(
-                        enabled = valid,
-                        onClick = { scope.launch { context.app.repo.recrop(p, quad); onBack() } },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Lagre") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(enabled = valid, onClick = { save(onBack) }, modifier = Modifier.weight(1f)) { Text("Lagre") }
+                    Button(enabled = valid && next != null, onClick = { save { next?.let(::show) } }, modifier = Modifier.weight(1f)) { Text("Lagre og neste") }
                 }
             } else {
                 Box(Modifier.fillMaxWidth().weight(1f))

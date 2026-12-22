@@ -1,6 +1,5 @@
 package no.oystein.bokhylle.ui.book
 
-import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,7 +13,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,10 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -36,8 +31,6 @@ import no.oystein.bokhylle.app
 import no.oystein.bokhylle.backup.PageExchange
 import no.oystein.bokhylle.data.Book
 import no.oystein.bokhylle.data.Page
-import no.oystein.bokhylle.data.sidetallVisning
-import java.io.File
 
 /**
  * Sideanalysen i en chat med Claude i stedet for via API-et: eksporter sidene (i deler på 20), legg filene ved i en
@@ -53,13 +46,6 @@ fun ChatAnalysisCard(book: Book, pages: List<Page>) {
     val parts = remember(list) { PageExchange.parts(list) }
     val analysed = remember(pages) { pages.count { it.synlig && it.blocksJson != null } }
     var busy by remember { mutableStateOf<String?>(null) }
-    var saving by remember { mutableStateOf(-1) }
-
-    fun label(part: List<Page>): String {
-        val first = part.first().sidetallVisning
-        val last = part.last().sidetallVisning
-        return if (first != null && last != null) "s. $first–$last" else "${part.size} sider"
-    }
 
     // Flere svarfiler kan velges på én gang (én per del); boka bygges om én gang til slutt.
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -89,29 +75,6 @@ fun ChatAnalysisCard(book: Book, pages: List<Page>) {
         }
     }
 
-    suspend fun exportFile(index: Int): Result<File> = withContext(Dispatchers.IO) {
-        val dir = File(context.cacheDir, "del").apply { mkdirs() }
-        val f = File(dir, PageExchange.fileName(book.tittel, index + 1, parts.size))
-        runCatching { f.outputStream().use { PageExchange.export(app, book.id, parts[index], index + 1, parts.size, it) }; f }
-            .onFailure { f.delete() }
-    }
-    val saveAs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        val index = saving
-        saving = -1
-        if (uri == null || index !in parts.indices) return@rememberLauncherForActivityResult
-        busy = "Lagrer del ${index + 1} …"
-        scope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { PageExchange.export(app, book.id, parts[index], index + 1, parts.size, it) }
-                        ?: throw IllegalStateException("Kunne ikke åpne filen")
-                }.onFailure { runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) } }.isSuccess
-            }
-            busy = null
-            Toast.makeText(context, if (ok) "Del ${index + 1} er lagret" else "Kunne ikke lagre filen", Toast.LENGTH_LONG).show()
-        }
-    }
-
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Analysere sidene i en chat", style = MaterialTheme.typography.titleMedium)
@@ -129,39 +92,7 @@ fun ChatAnalysisCard(book: Book, pages: List<Page>) {
                 }
             }
             busy?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            parts.forEachIndexed { i, part ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        (if (parts.size > 1) "Del ${i + 1}: " else "") + label(part),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
-                        enabled = busy == null,
-                        onClick = {
-                            busy = "Lager del ${i + 1} …"
-                            scope.launch {
-                                val result = exportFile(i)
-                                busy = null
-                                val file = result.getOrNull()
-                                if (file == null) {
-                                    Toast.makeText(context, result.exceptionOrNull()?.message ?: "Kunne ikke lage filen", Toast.LENGTH_LONG).show()
-                                    return@launch
-                                }
-                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.filer", file)
-                                val send = Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri)
-                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                context.startActivity(Intent.createChooser(send, "Send sidene til analyse"))
-                            }
-                        },
-                        modifier = Modifier.semantics { contentDescription = "Del sidefil ${i + 1}" },
-                    ) { Text("Del") }
-                    TextButton(
-                        enabled = busy == null,
-                        onClick = { saving = i; saveAs.launch(PageExchange.fileName(book.tittel, i + 1, parts.size)) },
-                    ) { Text("Lagre") }
-                }
-            }
+            PageFileRows(book, parts, busy, { busy = it })
             OutlinedButton(
                 enabled = busy == null,
                 onClick = { picker.launch(arrayOf("*/*")) },
