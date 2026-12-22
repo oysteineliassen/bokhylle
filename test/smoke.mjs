@@ -193,6 +193,8 @@ await need(/^Analyser 2 sider på nytt$/, 'eksportvinduet');
 await need(/^Del sidefil 1$/, 'Del-knappen');
 shot('4c-eksport');
 tap(await need(/^Lukk$/, 'Lukk'));
+await need(/^Avslutt valg$/, 'valget etter at eksportvinduet er lukket');
+await sleep(1000);
 sh('adb shell input keyevent KEYCODE_BACK');
 await need(/^Velg sider$/, 'kontrollskjermen etter avsluttet valg');
 const [W, H] = sh('adb shell wm size').match(/(\d+)x(\d+)/).slice(1).map(Number);
