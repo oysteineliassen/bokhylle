@@ -68,7 +68,11 @@ fun LibraryScreen(onRead: (Long) -> Unit, onEdit: (Long) -> Unit) {
     Scaffold(
         topBar = { TopAppBar(title = { Text("Barnebokhylla") }) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { creating = true }, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Ny bok") })
+            // Material skjuler teksten i knappen for skjermlesere, så navnet må settes her.
+            ExtendedFloatingActionButton(
+                onClick = { creating = true }, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Ny bok") },
+                modifier = Modifier.semantics { contentDescription = "Ny bok" },
+            )
         },
     ) { padding ->
         val list = books ?: return@Scaffold
@@ -78,6 +82,7 @@ fun LibraryScreen(onRead: (Long) -> Unit, onEdit: (Long) -> Unit) {
                 textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.fillMaxSize().padding(padding).wrapContentSize().padding(32.dp),
             )
+            return@Scaffold
         }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(150.dp),
