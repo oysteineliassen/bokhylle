@@ -22,6 +22,9 @@ function nodes() {
 const visible = () => nodes().map((n) => n.text || n.desc).filter(Boolean).join(' | ');
 function fail(msg) {
   console.error(`FEIL: ${msg}\nSynlig: ${visible()}\n${log()}`);
+  try { console.error(sh('adb shell dumpsys activity activities | grep -E "ResumedActivity|mCurrentFocus" | head -5')); } catch {}
+  try { console.error(sh('adb shell cat /sdcard/ui.xml').slice(0, 6000)); } catch {}
+  try { console.error(sh(`adb logcat -d -t 400 | grep -iE "barnebok|ANR|Skipped" | tail -40`)); } catch {}
   try { console.error(sh('adb logcat -d -s AndroidRuntime:E | tail -60')); } catch {}
   shot('feil');
   process.exit(1);
@@ -45,6 +48,8 @@ function alive() {
   if (sh('adb logcat -d -s AndroidRuntime:E').includes(PKG)) fail('krasj i logcat');
 }
 
+sh('adb shell wm size 540x1170');
+sh('adb shell wm density 210');
 sh('adb logcat -c');
 sh('adb shell input keyevent KEYCODE_WAKEUP');
 sh('adb shell wm dismiss-keyguard || true');
@@ -96,7 +101,7 @@ shot('3-hylle');
 tap(await need(/^Les Bjørnen$/, 'omslaget'));
 await need(/^1 av 3$/, 'leseren');
 shot('4-forside');
-const [w, h] = sh('adb shell wm size').match(/(\d+)x(\d+)/).slice(1).map(Number);
+const [w, h] = [...sh('adb shell wm size').matchAll(/(\d+)x(\d+)/g)].at(-1).slice(1).map(Number);
 tapAt(w * 0.93, h * 0.5);
 await need(/Bjørnen gikk en tur/, 'teksten på venstre side');
 shot('5-staende');

@@ -54,6 +54,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: barnebok-apk
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
       - name: Slå på KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -65,7 +66,6 @@ jobs:
           api-level: 34
           target: google_apis
           arch: x86_64
-          profile: pixel_5
           disable-animations: true
           script: |
             adb install qa.apk
@@ -73,6 +73,14 @@ jobs:
             adb uninstall no.oystein.barnebok
             adb install Barnebokhylla-*.apk
             QUICK=1 node test/barnebok.mjs
+      # Små utgaver i loggen, så de kan ses uten å laste ned vedlegget.
+      - name: Skjermbilder i loggen
+        if: always()
+        run: |
+          for f in skjerm-*.png; do
+            [ -e "$f" ] || continue
+            echo "BILDE $f $(convert "$f" -resize 400x400 -quality 60 jpg:- | base64 -w0)"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
