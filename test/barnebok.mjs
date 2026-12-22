@@ -43,6 +43,17 @@ async function need(re, what, ms = 15000) {
 const tapAt = (x, y) => sh(`adb shell input tap ${Math.round(x)} ${Math.round(y)}`);
 const tap = (n) => tapAt(n.x, n.y);
 const back = () => sh('adb shell input keyevent KEYCODE_BACK');
+// uiautomator låser retningen mens den leser skjermen, så emulatoren kan overse at den skal snus. Prøv til den har snudd.
+async function rotate(to) {
+  for (let i = 0; i < 6; i++) {
+    sh(`adb shell settings put system user_rotation ${1 - to}`);
+    sh('adb shell settings put system accelerometer_rotation 0');
+    sh(`adb shell settings put system user_rotation ${to}`);
+    await sleep(2500);
+    if (new RegExp(`mCurrentRotation=ROTATION_${to ? 90 : 0}\\b`).test(sh('adb shell dumpsys window displays'))) return;
+  }
+  fail('emulatoren lot seg ikke snu');
+}
 function alive() {
   try { sh(`adb shell pidof ${PKG}`); } catch { fail('appen kjører ikke (krasj?)'); }
   if (sh('adb logcat -d -s AndroidRuntime:E').includes(PKG)) fail('krasj i logcat');
@@ -108,8 +119,7 @@ shot('5-staende');
 sh(`adb shell input swipe ${w * 0.8 | 0} ${h * 0.3 | 0} ${w * 0.2 | 0} ${h * 0.3 | 0} 200`);
 await need(/i den store skogen/, 'teksten på høyre side');
 // Snu telefonen: samme oppslag, begge tekstene.
-sh('adb shell settings put system user_rotation 1');
-await sleep(2500);
+await rotate(1);
 await need(/Bjørnen gikk en tur/, 'venstre tekst liggende');
 await need(/i den store skogen/, 'høyre tekst liggende');
 shot('6-liggende');
@@ -119,8 +129,7 @@ tap(await need(/^Skjul teksten$/, 'Skjul teksten'));
 await sleep(800);
 if (/en tur/.test(visible())) fail('teksten ble ikke skjult');
 shot('7-uten-tekst');
-sh('adb shell settings put system user_rotation 0');
-await sleep(2500);
+await rotate(0);
 await need(/^2 av 3$/, 'samme oppslag etter å ha snudd tilbake');
 back();
 await need(/^Ny bok$/, 'tilbake i hylla');
