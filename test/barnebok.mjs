@@ -28,7 +28,11 @@ function fail(msg) {
 }
 async function need(re, what, ms = 15000) {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(600)) {
-    const n = nodes().find((n) => re.test(n.text) || re.test(n.desc));
+    const all = nodes();
+    // Emulatorens startskjerm kan henge og legge en dialog over appen («Pixel Launcher isn't responding»).
+    const wait = all.some((n) => /isn(&apos;|')t responding/.test(n.text)) && all.find((n) => n.text === 'Wait');
+    if (wait && !all.some((n) => /Barnebokhylla isn/.test(n.text))) { tap(wait); continue; }
+    const n = all.find((n) => re.test(n.text) || re.test(n.desc));
     if (n) return n;
   }
   fail(`fant ikke ${what} (${re})`);
@@ -44,6 +48,7 @@ function alive() {
 sh('adb logcat -c');
 sh('adb shell input keyevent KEYCODE_WAKEUP');
 sh('adb shell wm dismiss-keyguard || true');
+sh('adb shell settings put global hide_error_dialogs 1');
 sh('adb shell settings put system accelerometer_rotation 0');
 sh('adb shell settings put system user_rotation 0');
 sh(`adb shell am start -W -n ${PKG}/.MainActivity`);
