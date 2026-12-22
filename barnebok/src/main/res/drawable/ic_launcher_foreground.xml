@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Oppslått bildebok med sol over fjell. Innenfor den trygge sonen (66 dp). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#2F6F8F" android:pathData="M26,40h56v34h-56z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M29,38C38,36 48,37 54,41C60,37 70,36 79,38V70C70,68 60,69 54,73C48,69 38,68 29,70z" />
+    <path android:fillColor="#F2A33A" android:pathData="M41,50m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path android:fillColor="#5AA469" android:pathData="M29,66L37,57L43,62L49,55L54,62V73C48,69 38,68 29,70z" />
+    <path android:fillColor="#E4572E" android:pathData="M60,47h14v3h-14zM60,53h14v3h-14zM60,59h9v3h-9z" />
+</vector>

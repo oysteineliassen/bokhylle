@@ -139,15 +139,15 @@ object ImageOps {
         return PageCropDetector.detectPages(lum, w, h)
     }
 
-    /** Retter opp perspektivet og beskjærer til hjørnene. Resultatet blir maks [MAX_SIDE] på langsiden. */
-    fun warp(source: Bitmap, quad: Quad): Bitmap {
+    /** Retter opp perspektivet og beskjærer til hjørnene. Resultatet blir maks [maxSide] på langsiden. */
+    fun warp(source: Bitmap, quad: Quad, maxSide: Int = MAX_SIDE): Bitmap {
         val sw = source.width.toFloat()
         val sh = source.height.toFloat()
         val src = quad.points.flatMap { listOf(it.x * sw, it.y * sh) }.toFloatArray()
         fun dist(i: Int, j: Int) = hypot(src[2 * i] - src[2 * j], src[2 * i + 1] - src[2 * j + 1])
         var outW = (dist(0, 1) + dist(3, 2)) / 2f
         var outH = (dist(0, 3) + dist(1, 2)) / 2f
-        val scale = MAX_SIDE / max(outW, outH)
+        val scale = maxSide / max(outW, outH)
         if (scale < 1f) { outW *= scale; outH *= scale }
         val w = max(1, outW.roundToInt())
         val h = max(1, outH.roundToInt())

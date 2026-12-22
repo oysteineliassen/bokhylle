@@ -2,6 +2,8 @@ name: Bokhylle
 
 on:
   push:
+    # Endringer som bare gjelder Barnebokhylla gir ikke en ny versjon av Bokhylle.
+    paths-ignore: ['barnebok/**', 'test/barnebok.mjs', '.github/workflows/barnebok.yml']
   workflow_dispatch:
 
 permissions:
@@ -36,7 +38,7 @@ jobs:
           cache-read-only: false
 
       - name: Enhetstester og qa-APK
-        run: gradle --no-daemon :core:test assembleQa
+        run: gradle --no-daemon :core:test :app:assembleQa
 
       - name: Gi APK-en lesbart navn
         run: |
@@ -78,7 +80,7 @@ jobs:
           cache-read-only: false
 
       - name: Release-APK
-        run: gradle --no-daemon assembleRelease
+        run: gradle --no-daemon :app:assembleRelease
 
       - name: Gi APK-en lesbart navn
         run: |

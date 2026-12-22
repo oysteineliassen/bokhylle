@@ -33,16 +33,16 @@ import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 
 /**
  * Tre måter å legge inn sider på. Bildene leveres til [onImages]; [preCropped] er true for dokumentskanneren,
- * som allerede har beskåret og rettet opp sidene.
+ * som allerede har beskåret og rettet opp sidene. [notify]: spør om lov til å vise varsel (fremdriften i bakgrunnen).
  */
 @Composable
-fun ImportButtons(enabled: Boolean = true, onImages: (uris: List<Uri>, preCropped: Boolean) -> Unit) {
+fun ImportButtons(enabled: Boolean = true, notify: Boolean = true, onImages: (uris: List<Uri>, preCropped: Boolean) -> Unit) {
     val context = LocalContext.current
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     fun deliver(uris: List<Uri>, preCropped: Boolean) {
         if (uris.isEmpty()) return
         // Varselet viser fremdriften mens appen er lukket.
-        if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (notify && Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         onImages(uris, preCropped)
     }
 
@@ -82,7 +82,7 @@ fun ImportButtons(enabled: Boolean = true, onImages: (uris: List<Uri>, preCroppe
 }
 
 /** @param pageLimit maks antall sider; null = ingen grense (standard i dokumentskanneren). */
-internal fun startScanner(context: Context, pageLimit: Int? = null, launch: (IntentSenderRequest) -> Unit) {
+fun startScanner(context: Context, pageLimit: Int? = null, launch: (IntentSenderRequest) -> Unit) {
     val activity = context.findActivity() ?: return
     val options = GmsDocumentScannerOptions.Builder()
         .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
