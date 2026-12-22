@@ -72,6 +72,8 @@ function assertAlive() {
 
 sh('adb logcat -c');
 sh('adb shell input keyevent KEYCODE_WAKEUP');
+// Emulatorens startskjerm kan krasje og legge en melding over appen. Krasj i appen fanges av assertAlive.
+sh('adb shell settings put global hide_error_dialogs 1');
 sh('adb shell wm dismiss-keyguard || true');
 sh(`adb shell am start -W -n ${PKG}/.MainActivity`);
 
