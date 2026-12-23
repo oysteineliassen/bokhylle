@@ -92,7 +92,7 @@ Uten API-nøkkel (eller uten nett) brukes ML Kit på telefonen. Med nøkkel er C
   leseren, søk og eksport. Den andre står merket «Skjult (dobbel)» under «Kontroller rekkefølge», med «Vis siden likevel».
 - **Analysere utvalgte sider på nytt**: «Velg sider» øverst i «Kontroller rekkefølge». Trykk på sidene eller bruk
   «Skriv sidetall» (f.eks. 407, 408, 412-415), og velg «Eksporter valgte til chat». Mangler det ord fordi utsnittet kuttet
-  siden, juster beskjæringen først; «Lagre og neste» går rett til neste side.
+  siden, juster beskjæringen først; «Juster beskjæring på valgte» går bare gjennom de valgte sidene.
 - **Analysere sidene i en chat** (uten API-kreditt): «Analysere sidene i en chat» på bokskjermen lager sidefiler
   (`… bokhylle-sider del 1 av 3.zip`, 20 sider i hver) med sidebildene og samme instruks og skjema som API-et får.
   Legg dem ved i en chat med Claude (én chat per del), og velg «Importer analyser» for filen som kommer tilbake.

@@ -45,12 +45,13 @@ import no.oystein.bokhylle.image.ImageOps
 import java.io.File
 
 /**
- * Viser hele originalbildet med sidens fire hjørner, som kan dras på plass. Man kan gå rett videre til neste side;
+ * Viser hele originalbildet med sidens fire hjørner, som kan dras på plass. Man kan gå rett videre til neste side,
+ * eller til neste av de valgte sidene når [only] er gitt;
  * [onShow] sier fra om siden som vises, så kontrollskjermen kan stå der etterpå.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CropScreen(startId: Long, onBack: () -> Unit, onShow: (Long) -> Unit) {
+fun CropScreen(startId: Long, only: List<Long>, onBack: () -> Unit, onShow: (Long) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pageId by rememberSaveable { mutableLongStateOf(startId) }
@@ -65,7 +66,7 @@ fun CropScreen(startId: Long, onBack: () -> Unit, onShow: (Long) -> Unit) {
         imageSize = null
         val p = context.app.repo.page(pageId) ?: return@LaunchedEffect onBack()
         if (order.isEmpty()) {
-            order = context.app.db.pages().forBook(p.bookId).filter { it.originalSti != null }.sortedBy { it.sorteringsIndeks }.map { it.id }
+            order = context.app.db.pages().forBook(p.bookId).filter { it.originalSti != null && (only.isEmpty() || it.id in only) }.sortedBy { it.sorteringsIndeks }.map { it.id }
         }
         page = p
         quad = Quad.decode(p.beskjaering) ?: Quad.FULL
@@ -90,7 +91,7 @@ fun CropScreen(startId: Long, onBack: () -> Unit, onShow: (Long) -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(page?.let { "Beskjær side ${it.sidetallVisning ?: "uten tall"}" } ?: "Juster beskjæring") },
+                title = { Text(page?.let { "Beskjær side ${it.sidetallVisning ?: "uten tall"}" + if (only.isNotEmpty() && at >= 0) " (${at + 1} av ${order.size})" else "" } ?: "Juster beskjæring") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tilbake") } },
                 actions = {
                     IconButton(enabled = previous != null, onClick = { previous?.let(::show) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Forrige side") }

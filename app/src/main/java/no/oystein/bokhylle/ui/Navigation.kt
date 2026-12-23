@@ -24,7 +24,8 @@ object Routes {
     const val NEW_BOOK = "ny"
     fun book(id: Long) = "bok/$id"
     fun review(id: Long) = "kontroll/$id"
-    fun crop(pageId: Long) = "beskjaer/$pageId"
+    /** [only]: bare disse sidene, etter tur. */
+    fun crop(pageId: Long, only: List<Long> = emptyList()) = "beskjaer/$pageId" + if (only.isEmpty()) "" else "?sider=" + only.joinToString(",")
     fun figures(id: Long) = "figurer/$id"
     const val SETTINGS = "innstillinger"
     fun read(id: Long, pageId: Long? = null) = "les/$id" + (pageId?.let { "?side=$it" } ?: "")
@@ -83,6 +84,7 @@ fun BokhylleNavHost(openBookId: Long? = null, importFile: String? = null, onOpen
                 onWent = { entry.savedStateHandle["side"] = null },
                 onBack = { nav.popBackStack() },
                 onCrop = { nav.navigate(Routes.crop(it)) },
+                onCropAll = { nav.navigate(Routes.crop(it.first(), it)) },
             )
         }
         composable(
@@ -122,9 +124,13 @@ fun BokhylleNavHost(openBookId: Long? = null, importFile: String? = null, onOpen
         composable(Routes.SETTINGS) {
             SettingsScreen(onBack = { nav.popBackStack() }, onImport = { path, undo -> nav.navigate(Routes.import(path, undo)) })
         }
-        composable("beskjaer/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+        composable(
+            "beskjaer/{id}?sider={sider}",
+            arguments = listOf(navArgument("id") { type = NavType.LongType }, navArgument("sider") { type = NavType.StringType; defaultValue = "" }),
+        ) { entry ->
             CropScreen(
                 startId = entry.arguments!!.getLong("id"),
+                only = entry.arguments!!.getString("sider").orEmpty().split(',').mapNotNull { it.toLongOrNull() },
                 onBack = { nav.popBackStack() },
                 onShow = { nav.previousBackStackEntry?.savedStateHandle?.set("side", it) },
             )

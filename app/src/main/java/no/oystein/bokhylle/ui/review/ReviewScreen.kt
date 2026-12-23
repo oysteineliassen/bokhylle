@@ -60,6 +60,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -134,7 +135,7 @@ class ReviewViewModel(val bookId: Long, private val app: BokhylleApp) : ViewMode
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ReviewScreen(bookId: Long, goTo: Long?, onWent: () -> Unit, onBack: () -> Unit, onCrop: (Long) -> Unit) {
+fun ReviewScreen(bookId: Long, goTo: Long?, onWent: () -> Unit, onBack: () -> Unit, onCrop: (Long) -> Unit, onCropAll: (List<Long>) -> Unit) {
     val context = LocalContext.current
     val vm: ReviewViewModel = viewModel(key = "kontroll-$bookId") { ReviewViewModel(bookId, context.app) }
     val pages by vm.pages.collectAsState()
@@ -183,10 +184,16 @@ fun ReviewScreen(bookId: Long, goTo: Long?, onWent: () -> Unit, onBack: () -> Un
         },
         bottomBar = {
             chosen?.let { picked ->
-                Button(
-                    enabled = picked.isNotEmpty(), onClick = { exportDialog = true },
-                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
-                ) { Text("Eksporter valgte til chat") }
+                // Etter «ferdig kontrollert» finnes ikke bildet fra før beskjæring lenger.
+                val croppable = pages.filter { it.id in picked && it.originalSti != null }.map { it.id }
+                Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    OutlinedButton(enabled = croppable.isNotEmpty(), onClick = { onCropAll(croppable) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Juster beskjæring på valgte")
+                    }
+                    Button(enabled = picked.isNotEmpty(), onClick = { exportDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Eksporter valgte til chat")
+                    }
+                }
             }
         },
     ) { padding ->
@@ -201,7 +208,7 @@ fun ReviewScreen(bookId: Long, goTo: Long?, onWent: () -> Unit, onBack: () -> Un
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         "${pages.size} sider · $flagged flagget" +
-                            pages.count { it.duplikatAv != null }.let { if (it > 0) " · $it skjult som doble" else "" } + if (chosen != null) ". Trykk på sidene som skal analyseres på nytt." else ". Hold inne og dra for å flytte en side. Trykk på en side for flere valg.",
+                            pages.count { it.duplikatAv != null }.let { if (it > 0) " · $it skjult som doble" else "" } + if (chosen != null) ". Trykk på sidene som skal beskjæres eller analyseres på nytt." else ". Hold inne og dra for å flytte en side. Trykk på en side for flere valg.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -432,7 +439,7 @@ private fun PageSheet(page: Page, position: Int, onDismiss: () -> Unit, vm: Revi
             else if (page.godkjent) SheetAction(Icons.Outlined.Flag, "Angre godkjenning") { vm.accept(page, false) }
             // Etter «ferdig kontrollert» finnes ikke bildet fra før beskjæring lenger.
             if (page.originalSti != null) SheetAction(Icons.Outlined.Crop, "Juster beskjæring") { onCrop() }
-            SheetAction(Icons.Outlined.TaskAlt, "Velg til ny analyse") { onChoose() }
+            SheetAction(Icons.Outlined.TaskAlt, "Velg siden (flere sammen)") { onChoose() }
             // Hele originalbildet snus; et oppslag deles på nytt etterpå.
             if (page.originalSti != null) SheetAction(Icons.Outlined.RotateRight, "Roter bildet 90° med klokka") { vm.rotate(page, 90); onDismiss() }
             SheetAction(Icons.Outlined.Image, "Bruk som omslag") { vm.setCover(page); onDismiss() }

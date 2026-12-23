@@ -197,6 +197,22 @@ shot('4c-eksport');
 tap(await need(/^Lukk$/, 'Lukk'));
 await need(/^Avslutt valg$/, 'valget etter at eksportvinduet er lukket');
 await sleep(1000);
+// Beskjær bare de valgte, etter tur. Utsnittet lagres uendret, så siden behandles på nytt med samme resultat.
+tap(await need(/^Juster beskjæring på valgte$/, 'Juster beskjæring på valgte'));
+await need(/^Beskjær side \(?9\)? \(1 av 2\)$/, 'første valgte side');
+tap(await need(/^Lagre og neste$/, 'Lagre og neste'));
+await need(/^Beskjær side \(?10\)? \(2 av 2\)$/, 'andre valgte side');
+sh('adb shell input keyevent KEYCODE_BACK');
+await need(/^2 valgt$/, 'valget etter beskjæringen');
+assertAlive();
+let again = null;
+for (let k = 0; k < 20; k++) {
+  await sleep(2000);
+  again = (await report())?.pages ?? [];
+  if (again.length === 9 && again.every((p) => p.status === 1 && p.layout)) break;
+}
+if (again.length !== 9 || again.some((p) => p.status !== 1)) fail('siden ble ikke behandlet ferdig etter «Lagre og neste»');
+if (again.map(num).join() !== pages.map(num).join()) fail('sidene endret seg etter ny beskjæring: ' + again.map(num).join());
 sh('adb shell input keyevent KEYCODE_BACK');
 await need(/^Velg sider$/, 'kontrollskjermen etter avsluttet valg');
 const [W, H] = sh('adb shell wm size').match(/(\d+)x(\d+)/).slice(1).map(Number);
