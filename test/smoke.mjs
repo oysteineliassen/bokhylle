@@ -200,32 +200,35 @@ await sleep(1000);
 sh('adb shell input keyevent KEYCODE_BACK');
 await need(/^Velg sider$/, 'kontrollskjermen etter avsluttet valg');
 const [W, H] = sh('adb shell wm size').match(/(\d+)x(\d+)/).slice(1).map(Number);
-// Plassen i rutenettet huskes etter beskjæring. Større visning, så ni sider ikke får plass på skjermen.
-sh('adb shell wm density 600');
-await sleep(2500);
+// Plassen i rutenettet huskes etter beskjæring. Emulatorskjermen er så liten at ni sider må rulles.
 const scrollDown = () => sh(`adb shell input swipe ${W >> 1} ${Math.round(H * 0.75)} ${W >> 1} ${Math.round(H * 0.25)} 250`);
+// Valget ligger nederst i sidearket, som må rulles på en liten skjerm.
+const openCrop = async () => {
+  await need(/· nr\. \d+ i boka$/, 'sidearket');
+  for (let k = 0; k < 4; k++) {
+    const n = await waitFor((n) => /^\s*Juster beskjæring$/.test(n.text) && n.b[3] - n.b[1] > 10 && n.b[3] < H - 10, 1500);
+    if (n) return tap(n);
+    scrollDown();
+    await sleep(700);
+  }
+  fail('fant ikke Juster beskjæring i sidearket');
+};
 for (let k = 0; k < 5; k++) { scrollDown(); await sleep(500); }
 if (await waitFor((n) => /^Bare flaggede/.test(n.text), 1500)) fail('rutenettet lot seg ikke rulle');
 tap(await need(/^Side \(?10\)?$/, 'side 10 nederst'));
-await sleep(1000);
-scrollDown();
-tap(await need(/^\s*Juster beskjæring$/, 'Juster beskjæring'));
+await openCrop();
 await need(/^Beskjær side \(?10\)?$/, 'beskjæringen av side 10');
 sh('adb shell input keyevent KEYCODE_BACK');
 await need(/^Side \(?10\)?$/, 'side 10 etter beskjæring (plassen ble glemt)');
 // Bla til siden før i beskjæringen.
 tap(await need(/^Side \(?10\)?$/, 'side 10'));
-await sleep(1000);
-scrollDown();
-tap(await need(/^\s*Juster beskjæring$/, 'Juster beskjæring'));
+await openCrop();
 tap(await need(/^Forrige side$/, 'Forrige side'));
 await need(/^Beskjær side \(?9\)?$/, 'beskjæringen av side 9');
 await need(/^Lagre og neste$/, 'Lagre og neste');
 shot('4d-beskjaer');
 sh('adb shell input keyevent KEYCODE_BACK');
 await need(/^Side \(?9\)?$/, 'side 9 etter beskjæring');
-sh('adb shell wm density reset');
-await sleep(2500);
 assertAlive();
 sh('adb shell input keyevent KEYCODE_BACK');
 console.log('Sortering og kontrollskjerm OK');
