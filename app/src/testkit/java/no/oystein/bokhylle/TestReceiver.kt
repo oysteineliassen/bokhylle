@@ -280,7 +280,8 @@ class TestReceiver : BroadcastReceiver() {
         listOf(
             listOf(h("Innhold"), h("DEL 1 SOLEN 9"), p("1 Lys 11\n2 Varme 23")),
             listOf(h("DEL 1"), h("SOLEN")),
-            listOf(h("1 Lys"), p("Dikt & vers\nlinje to")),
+            // En ny overskrift mellom fotnotetallet og fotnoten.
+            listOf(h("1 Lys"), p("Dikt & vers\nlinje to[^1]"), h("2 Varme"), p("Mer."), LayoutBlock(BlockType.FOOTNOTE, "Noten.", number = "1")),
         ).forEachIndexed { i, blocks ->
             app.db.pages().insert(Page(bookId = bookId, bildeSti = File(dir, "finnes-ikke-$i").path, sorteringsIndeks = i, status = Page.STATUS_FERDIG,
                 layoutJson = PageLayout(blocks).encode(), kildeHash = "epubtest-$i"))
@@ -296,8 +297,12 @@ class TestReceiver : BroadcastReceiver() {
         }
         val text = files.filterKeys { it.contains("kapittel-") }.values.joinToString("") { String(it) }
         val nav = String(files["OEBPS/nav.xhtml"] ?: ByteArray(0)).replace(Regex("<head>.*</head>|<h1>.*</h1>|</?(?!/?ol\\b)[^>]+>"), "").replace(Regex("\\s+"), " ")
+        // Hver lenke skal treffe noe som finnes i filen den peker til.
+        val chapters = files.filterKeys { it.contains("kapittel-") }.map { (k, v) -> k.substringAfterLast('/') to String(v) }.toMap()
+        val links = chapters.flatMap { (file, t) -> Regex("href=\"([^\"#]*)#([^\"]+)\"").findAll(t).map { (it.groupValues[1].ifEmpty { file }) to it.groupValues[2] } }
+        val working = links.count { (file, id) -> chapters[file]?.contains(" id=\"$id\"") == true }
         val cover = files["OEBPS/bilder/omslag.jpg"]?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
-        Log.d(TAG, "test: epubinnhold gyldig=$valid br=${text.contains("Dikt &amp; vers<br/>linje to")} omslag=${cover?.width}x${cover?.height} nav=$nav")
+        Log.d(TAG, "test: epubinnhold gyldig=$valid br=${text.contains("Dikt &amp; vers<br/>linje to")} omslag=${cover?.width}x${cover?.height} lenker=$working/${links.size} nav=$nav")
         app.repo.deleteBook(bookId)
     }
 

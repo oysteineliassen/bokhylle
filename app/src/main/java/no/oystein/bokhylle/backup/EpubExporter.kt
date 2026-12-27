@@ -7,6 +7,7 @@ import no.oystein.bokhylle.core.BlockType
 import no.oystein.bokhylle.core.BookOutline
 import no.oystein.bokhylle.core.CoverTrim
 import no.oystein.bokhylle.core.EpubMarkup
+import no.oystein.bokhylle.core.EpubNotes
 import no.oystein.bokhylle.core.LayoutBlock
 import no.oystein.bokhylle.core.LayoutMarkup
 import no.oystein.bokhylle.core.PageLayout
@@ -29,13 +30,15 @@ import java.util.zip.ZipOutputStream
  */
 object EpubExporter {
     /** [listed]: er med i innholdslisten (bokas egne innholdssider er ikke det). */
-    private class Chapter(var title: String, val listed: Boolean = true, val body: StringBuilder = StringBuilder())
+    private class Chapter(val file: String, var title: String, val listed: Boolean = true, val body: StringBuilder = StringBuilder())
 
     suspend fun export(app: BokhylleApp, bookId: Long, out: OutputStream, onProgress: (Int, Int) -> Unit = { _, _ -> }) {
         val grayFigures = grayFigures(app)
         val book = app.db.books().get(bookId) ?: throw BackupFormatException("Fant ikke boka")
         val pages = app.db.pages().forBook(bookId).filter { it.synlig }
-        val chapters = mutableListOf(Chapter(book.tittel))
+        val chapters = mutableListOf<Chapter>()
+        fun begin(title: String, listed: Boolean = true) { chapters += Chapter("kapittel-${chapters.size + 1}.xhtml", title, listed) }
+        begin(book.tittel)
         val images = mutableListOf<Pair<String, ByteArray>>()
         var openParagraph: StringBuilder? = null // avsnitt som fortsetter på neste side
 
@@ -58,13 +61,11 @@ object EpubExporter {
             if (pi in tocPages && pi - 1 !in tocPages) {
                 closeParagraph()
                 if (chapters.last().body.isEmpty()) chapters.removeAt(chapters.lastIndex)
-                chapters += Chapter("Innhold", listed = false)
+                begin("Innhold", listed = false)
             }
             val notes = layout.blocks.filter { it.type == BlockType.FOOTNOTE }
-            fun inline(text: String) = EpubMarkup.lines(text).replace(PageLayout.FOOTNOTE_REF) { m ->
-                val n = m.groupValues[1]
-                if (notes.any { it.number == n }) "<sup><a epub:type=\"noteref\" id=\"r$pi-$n\" href=\"#n$pi-$n\">$n</a></sup>" else "<sup>$n</sup>"
-            }
+            val links = EpubNotes(pi, notes.map { it.number })
+            fun inline(text: String, file: String = chapters.last().file) = links.link(EpubMarkup.lines(text), file)
             val body = layout.blocks.filter { it.type != BlockType.FOOTNOTE }
             val blockIndex = layout.blocks.indices.filter { layout.blocks[it].type != BlockType.FOOTNOTE }
             body.forEachIndexed { bi, b ->
@@ -74,7 +75,7 @@ object EpubExporter {
                     BlockType.HEADING -> {
                         val heading = headings[pi to blockIndex[bi]]
                         if (heading != null) {
-                            if (chapters.last().body.isNotEmpty()) chapters += Chapter(heading.title)
+                            if (chapters.last().body.isNotEmpty()) begin(heading.title)
                             // Boka begynner rett på «DEL 1»: den må hete det, ellers får kapitlene ingen del å ligge under.
                             else if (BookOutline.isPart(heading.title)) chapters.last().title = heading.title
                         }
@@ -116,24 +117,25 @@ object EpubExporter {
                     BlockType.FOOTNOTE -> Unit
                 }
             }
-            if (notes.isNotEmpty()) {
-                closeParagraph()
-                notes.forEach { n ->
-                    // Ekte EPUB-fotnote: vises som popup på Kindle og andre lesere, med lenke tilbake.
-                    chapters.last().body.append("<aside epub:type=\"footnote\" id=\"n$pi-${n.number}\" class=\"fotnote\"><p><a href=\"#r$pi-${n.number}\">")
-                        .append(esc(n.number ?: "")).append("</a> ").append(inline(n.text)).append("</p></aside>\n")
-                }
+            notes.forEachIndexed { i, n ->
+                // Ekte EPUB-fotnote: vises som popup på Kindle og andre lesere, med lenke tilbake. Den legges i kapittelet
+                // tallet står i, også når et nytt kapittel har begynt lenger nede på siden.
+                val file = links.fileOf(i, otherwise = chapters.last().file)
+                if (file == chapters.last().file) closeParagraph()
+                val number = esc(n.number ?: "")
+                chapters.first { it.file == file }.body.append("<aside epub:type=\"footnote\" id=\"${links.id(i)}\" class=\"fotnote\"><p>")
+                    .append(links.backLink(i)?.let { "<a href=\"#$it\">$number</a>" } ?: number)
+                    .append(" ").append(inline(n.text, file)).append("</p></aside>\n")
             }
             onProgress(pi + 1, pages.size)
         }
         closeParagraph()
-        val nonEmpty = chapters.filter { it.body.isNotEmpty() }.ifEmpty { listOf(Chapter(book.tittel, body = StringBuilder("<p></p>"))) }
+        val nonEmpty = chapters.filter { it.body.isNotEmpty() }.ifEmpty { listOf(Chapter("kapittel-1.xhtml", book.tittel, body = StringBuilder("<p></p>"))) }
         // Omslag: valgt forside, ellers første side (hvis sidebildet finnes).
         val coverPage = pages.firstOrNull { it.id == book.coverPageId } ?: pages.firstOrNull()
         val cover = (book.omslagBilde ?: coverPage?.bildeSti)?.takeIf { java.io.File(it).exists() }?.let { jpegOf(it, trim = true) }
-        val files = nonEmpty.mapIndexed { i, c -> c to "kapittel-${i + 1}.xhtml" }
-        val outline = BookOutline.tree(files.filter { it.first.listed }.map { (c, file) -> c.title to file })
-            .ifEmpty { listOf(BookOutline.Node(book.tittel, files.first().second)) }
+        val outline = BookOutline.tree(nonEmpty.filter { it.listed }.map { it.title to it.file })
+            .ifEmpty { listOf(BookOutline.Node(book.tittel, nonEmpty.first().file)) }
 
         val zip = ZipOutputStream(out.buffered())
         // «mimetype» må være første fil og ukomprimert.
@@ -158,8 +160,8 @@ object EpubExporter {
 <body class="omslag"><section epub:type="cover"><img src="bilder/omslag.jpg" alt="${esc(book.tittel)}"/></section></body>
 </html>""")
         }
-        nonEmpty.forEachIndexed { i, c ->
-            add("OEBPS/kapittel-${i + 1}.xhtml", """<?xml version="1.0" encoding="UTF-8"?>
+        nonEmpty.forEach { c ->
+            add("OEBPS/${c.file}", """<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="nb" xml:lang="nb">
 <head><title>${esc(c.title)}</title><link rel="stylesheet" type="text/css" href="stil.css"/></head>
@@ -199,7 +201,7 @@ ${EpubMarkup.ncxPoints(outline)}
     <item id="stil" href="stil.css" media-type="text/css"/>
     <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
 ${if (cover != null) "    <item id=\"omslag-bilde\" href=\"bilder/omslag.jpg\" media-type=\"image/jpeg\" properties=\"cover-image\"/>\n    <item id=\"omslag\" href=\"omslag.xhtml\" media-type=\"application/xhtml+xml\"/>" else ""}
-${nonEmpty.indices.joinToString("\n") { "    <item id=\"k${it + 1}\" href=\"kapittel-${it + 1}.xhtml\" media-type=\"application/xhtml+xml\"/>" }}
+${nonEmpty.indices.joinToString("\n") { "    <item id=\"k${it + 1}\" href=\"${nonEmpty[it].file}\" media-type=\"application/xhtml+xml\"/>" }}
 ${images.indices.joinToString("\n") { "    <item id=\"b${it + 1}\" href=\"${images[it].first}\" media-type=\"image/jpeg\"/>" }}
   </manifest>
   <spine toc="ncx">

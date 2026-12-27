@@ -89,6 +89,30 @@ class EpubTest {
         assertEquals("p2", (points.item(2).parentNode as org.w3c.dom.Element).getAttribute("id"))
     }
 
+    @Test
+    fun `fotnoten hører til filen der tallet står`() {
+        val n = EpubNotes(4, listOf("1", "2", "*"))
+        assertEquals("a<sup><a epub:type=\"noteref\" id=\"r4-0\" href=\"#n4-0\">1</a></sup>", n.link("a[^1]", "a.xhtml"))
+        // Samme note brukt igjen etter en ny overskrift: lenke til den andre filen, og ingen id to ganger.
+        assertEquals("<sup><a epub:type=\"noteref\" href=\"a.xhtml#n4-0\">1</a></sup>", n.link("[^1]", "b.xhtml"))
+        assertEquals("<sup><a epub:type=\"noteref\" id=\"r4-2\" href=\"#n4-2\">*</a></sup>", n.link("[^*]", "b.xhtml"))
+        assertEquals(listOf("a.xhtml", "b.xhtml", "b.xhtml"), (0..2).map { n.fileOf(it, "b.xhtml") })
+        assertEquals(listOf("r4-0", null, "r4-2"), (0..2).map(n::backLink))
+        // Tallet hører til kildelisten bakerst: ingen lenke.
+        assertEquals("<sup>32</sup>", n.link("[^32]", "a.xhtml"))
+    }
+
+    @Test
+    fun `flere tall i samme henvisning får hver sin lenke`() {
+        val n = EpubNotes(0, listOf("6", "7", "8", "9"))
+        assertEquals(
+            "<sup><a epub:type=\"noteref\" id=\"r0-0\" href=\"#n0-0\">6</a>–<a epub:type=\"noteref\" id=\"r0-2\" href=\"#n0-2\">8</a>,99</sup>",
+            n.link("[^6–8,99]", "a.xhtml"),
+        )
+        // 7 er med i «6–8» og lenker tilbake dit.
+        assertEquals(listOf("r0-0", "r0-0", "r0-2", null), (0..3).map(n::backLink))
+    }
+
     private fun image(w: Int, h: Int, color: (Int, Int) -> Int) = IntArray(w * h) { color(it % w, it / w) }
     private val white = 0xFFFFFFFF.toInt()
     private val blue = 0xFF204080.toInt()
