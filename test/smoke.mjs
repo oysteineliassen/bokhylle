@@ -441,6 +441,13 @@ if (!/skadet=true/.test(backupLine)) fail('skadet fil ble ikke avvist');
 if (!/tegninger=true/.test(backupLine)) fail('tegnede figurer fulgte ikke med i eksporten');
 const epubSize = +(backupLine.match(/epub=(\d+)/) || [0, 0])[1];
 if (epubSize < 1000) fail('EPUB-filen er for liten');
+let epubLine = '';
+for (let i = 0; i < 20 && !epubLine; i++) { epubLine = (log().match(/test: epubinnhold .*/) || [''])[0]; if (!epubLine) await sleep(1000); }
+console.log('  ' + (epubLine || 'ingen svar fra EPUB-testen'));
+if (!/gyldig=true br=true/.test(epubLine)) fail('EPUB-en er ikke gyldig XHTML, eller mangler linjeskift: ' + epubLine);
+const [, coverW, coverH] = epubLine.match(/omslag=(\d+)x(\d+)/) || [];
+if (Math.abs(coverW - 420) > 6 || +coverH !== 630) fail('de hvite margene rundt omslaget ble ikke fjernet: ' + epubLine);
+if (!/DEL 1: SOLEN <ol> 1 Lys <\/ol>/.test(epubLine) || /SOLEN 9/.test(epubLine)) fail('innholdslisten i EPUB-en er feil: ' + epubLine);
 const txtSize = +(backupLine.match(/txt=(\d+)/) || [0, 0])[1];
 if (txtSize < 100) fail('tekstfilen er for liten');
 assertAlive();

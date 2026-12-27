@@ -104,6 +104,9 @@ Uten API-nøkkel (eller uten nett) brukes ML Kit på telefonen. Med nøkkel er C
   tegneeksport» / «Ta med i tegneeksport».
 - **Innholdsfortegnelsen er klikkbar** i leseren: trykk på en oppføring («Kapittel 3 …… 47») for å gå til siden med
   det sidetallet (eller nærmeste side før, hvis den mangler).
+- **EPUB-en**: linjeskift inne i avsnitt (dikt, lister, kolofon) beholdes, hvite marger rundt omslagsbildet beskjæres, og
+  innholdslisten har kapitlene under «DEL n» uten overskriftene fra bokas egne innholdssider. Etterord, noter og register
+  etter den siste delen står for seg.
 - **Figurer i gråtoner** (valg ved EPUB-eksport og «Send til Kindle», på som standard): figurene lages for Kindle uten
   farger, så lyse linjer på farget bakgrunn fortsatt synes. Slå av for Kindle Colorsoft og Kindle-appen.
 

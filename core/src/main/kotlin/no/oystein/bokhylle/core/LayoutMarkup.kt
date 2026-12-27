@@ -40,7 +40,9 @@ object LayoutMarkup {
         }
     }
 
-    fun parse(text: String, original: PageLayout?): PageLayout {
+    /** [keepLines]: behold linjeskift inne i avsnitt (til formater der de betyr noe) i stedet for å slå linjene sammen. */
+    fun parse(text: String, original: PageLayout?, keepLines: Boolean = false): PageLayout {
+        val joiner = if (keepLines) "\n" else " "
         val figures = ArrayDeque(original?.blocks.orEmpty().filter { it.type == BlockType.FIGURE })
         val boxes = ArrayDeque(original?.blocks.orEmpty().filter { it.type == BlockType.BOX })
         val blocks = mutableListOf<LayoutBlock>()
@@ -61,7 +63,7 @@ object LayoutMarkup {
                 footnote.matches(chunk) -> footnote.matchEntire(chunk)!!.let { m ->
                     LayoutBlock(BlockType.FOOTNOTE, m.groupValues[2].trim(), number = m.groupValues[1])
                 }
-                else -> LayoutBlock(BlockType.PARAGRAPH, chunk.lines().joinToString(" ") { it.trim() })
+                else -> LayoutBlock(BlockType.PARAGRAPH, chunk.lines().joinToString(joiner) { it.trim() })
             }
         }
         while (i < lines.size) {
@@ -74,7 +76,7 @@ object LayoutMarkup {
                     i++
                     while (i < lines.size && lines[i].trim() != "[/boks]") { body += lines[i]; i++ }
                     val old = boxes.removeFirstOrNull()
-                    val paragraphs = body.joinToString("\n").split(Regex("\\n\\s*\\n")).map { p -> p.lines().joinToString(" ") { it.trim() }.trim() }.filter { it.isNotEmpty() }
+                    val paragraphs = body.joinToString("\n").split(Regex("\\n\\s*\\n")).map { p -> p.lines().joinToString(joiner) { it.trim() }.trim() }.filter { it.isNotEmpty() }
                     blocks += (old ?: LayoutBlock(BlockType.BOX)).copy(
                         title = start.groupValues.getOrNull(1)?.trim()?.ifEmpty { null },
                         text = paragraphs.joinToString("\n\n"),

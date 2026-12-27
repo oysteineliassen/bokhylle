@@ -4,6 +4,9 @@ import android.graphics.Bitmap
 import no.oystein.bokhylle.data.synlig
 import no.oystein.bokhylle.BokhylleApp
 import no.oystein.bokhylle.core.BlockType
+import no.oystein.bokhylle.core.BookOutline
+import no.oystein.bokhylle.core.CoverTrim
+import no.oystein.bokhylle.core.EpubMarkup
 import no.oystein.bokhylle.core.LayoutBlock
 import no.oystein.bokhylle.core.LayoutMarkup
 import no.oystein.bokhylle.core.PageLayout
@@ -22,10 +25,11 @@ import java.util.zip.ZipOutputStream
 /**
  * EPUB 3 for andre lesere: overskrifter, avsnitt (også de som fortsetter over sideskift), faktabokser,
  * figurer (som JPEG, som alle lesere støtter) med bildetekst, og fotnoter som popup-noter.
- * Nytt kapittel ved hver overskrift.
+ * Ny fil ved hver overskrift; innholdslisten har kapitlene under «DEL n», uten bokas egne innholdssider (se BookOutline).
  */
 object EpubExporter {
-    private class Chapter(val title: String, val body: StringBuilder = StringBuilder())
+    /** [listed]: er med i innholdslisten (bokas egne innholdssider er ikke det). */
+    private class Chapter(var title: String, val listed: Boolean = true, val body: StringBuilder = StringBuilder())
 
     suspend fun export(app: BokhylleApp, bookId: Long, out: OutputStream, onProgress: (Int, Int) -> Unit = { _, _ -> }) {
         val grayFigures = grayFigures(app)
@@ -40,23 +44,40 @@ object EpubExporter {
             openParagraph = null
         }
 
-        pages.forEachIndexed { pi, page ->
+        val layouts = pages.map { page ->
             val base = PageLayout.decode(page.layoutJson) ?: PageLayout(
                 page.ocrTekst.split(Regex("\\n\\s*\\n")).filter { it.isNotBlank() }.map { LayoutBlock(BlockType.PARAGRAPH, it.replace('\n', ' ')) },
             )
-            val layout = page.redigertTekst?.let { LayoutMarkup.parse(it, base) } ?: base
+            page.redigertTekst?.let { LayoutMarkup.parse(it, base, keepLines = true) } ?: base
+        }
+        val headings = BookOutline.entries(layouts).associateBy { it.page to it.block }
+        val tocPages = BookOutline.tocPages(layouts)
+
+        layouts.forEachIndexed { pi, layout ->
+            // Bokas egen innholdsfortegnelse står for seg, så den ikke havner bakerst i forordet.
+            if (pi in tocPages && pi - 1 !in tocPages) {
+                closeParagraph()
+                if (chapters.last().body.isEmpty()) chapters.removeAt(chapters.lastIndex)
+                chapters += Chapter("Innhold", listed = false)
+            }
             val notes = layout.blocks.filter { it.type == BlockType.FOOTNOTE }
-            fun inline(text: String) = esc(text).replace(PageLayout.FOOTNOTE_REF) { m ->
+            fun inline(text: String) = EpubMarkup.lines(text).replace(PageLayout.FOOTNOTE_REF) { m ->
                 val n = m.groupValues[1]
                 if (notes.any { it.number == n }) "<sup><a epub:type=\"noteref\" id=\"r$pi-$n\" href=\"#n$pi-$n\">$n</a></sup>" else "<sup>$n</sup>"
             }
             val body = layout.blocks.filter { it.type != BlockType.FOOTNOTE }
+            val blockIndex = layout.blocks.indices.filter { layout.blocks[it].type != BlockType.FOOTNOTE }
             body.forEachIndexed { bi, b ->
                 val continuing = bi == 0 && layout.continuesFromPrevious && b.type == BlockType.PARAGRAPH && openParagraph != null
                 if (!continuing) closeParagraph()
                 when (b.type) {
                     BlockType.HEADING -> {
-                        if (chapters.last().body.isNotEmpty()) chapters += Chapter(b.text)
+                        val heading = headings[pi to blockIndex[bi]]
+                        if (heading != null) {
+                            if (chapters.last().body.isNotEmpty()) chapters += Chapter(heading.title)
+                            // Boka begynner rett på «DEL 1»: den må hete det, ellers får kapitlene ingen del å ligge under.
+                            else if (BookOutline.isPart(heading.title)) chapters.last().title = heading.title
+                        }
                         chapters.last().body.append("<h2>").append(inline(b.text)).append("</h2>\n")
                     }
                     BlockType.PARAGRAPH -> {
@@ -82,7 +103,7 @@ object EpubExporter {
                             c.append("<figure><img src=\"").append(name).append("\" alt=\"").append(esc(b.description ?: "Figur")).append("\"/>")
                             // Som i leseren: uten bildetekst fra boka vises beskrivelsen under figuren.
                             if (caption != null) c.append("<figcaption>").append(inline(caption)).append("</figcaption>")
-                            else if (!b.description.isNullOrBlank()) c.append("<figcaption class=\"beskrivelse\">").append(esc(b.description!!)).append("</figcaption>")
+                            else if (!b.description.isNullOrBlank()) c.append("<figcaption class=\"beskrivelse\">").append(EpubMarkup.lines(b.description!!)).append("</figcaption>")
                             c.append("</figure>\n")
                         } else if (b.description != null) {
                             c.append("<p class=\"figur\">[").append(esc(b.description!!)).append("]</p>\n")
@@ -106,10 +127,13 @@ object EpubExporter {
             onProgress(pi + 1, pages.size)
         }
         closeParagraph()
-        val nonEmpty = chapters.filter { it.body.isNotEmpty() }.ifEmpty { listOf(Chapter(book.tittel, StringBuilder("<p></p>"))) }
+        val nonEmpty = chapters.filter { it.body.isNotEmpty() }.ifEmpty { listOf(Chapter(book.tittel, body = StringBuilder("<p></p>"))) }
         // Omslag: valgt forside, ellers første side (hvis sidebildet finnes).
         val coverPage = pages.firstOrNull { it.id == book.coverPageId } ?: pages.firstOrNull()
-        val cover = (book.omslagBilde ?: coverPage?.bildeSti)?.takeIf { java.io.File(it).exists() }?.let { jpegOf(it) }
+        val cover = (book.omslagBilde ?: coverPage?.bildeSti)?.takeIf { java.io.File(it).exists() }?.let { jpegOf(it, trim = true) }
+        val files = nonEmpty.mapIndexed { i, c -> c to "kapittel-${i + 1}.xhtml" }
+        val outline = BookOutline.tree(files.filter { it.first.listed }.map { (c, file) -> c.title to file })
+            .ifEmpty { listOf(BookOutline.Node(book.tittel, files.first().second)) }
 
         val zip = ZipOutputStream(out.buffered())
         // «mimetype» må være første fil og ukomprimert.
@@ -147,16 +171,16 @@ ${c.body}</body>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="nb" xml:lang="nb">
 <head><title>Innhold</title></head>
-<body><nav epub:type="toc" id="toc"><h1>Innhold</h1><ol>
-${nonEmpty.mapIndexed { i, c -> "<li><a href=\"kapittel-${i + 1}.xhtml\">${esc(c.title)}</a></li>" }.joinToString("\n")}
-</ol></nav></body>
+<body><nav epub:type="toc" id="toc"><h1>Innhold</h1>
+${EpubMarkup.navList(outline)}
+</nav></body>
 </html>""")
         add("OEBPS/toc.ncx", """<?xml version="1.0" encoding="UTF-8"?>
 <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1" xml:lang="nb">
 <head><meta name="dtb:uid" content="urn:uuid:${book.uuid}"/></head>
 <docTitle><text>${esc(book.tittel)}</text></docTitle>
 <navMap>
-${nonEmpty.mapIndexed { i, c -> "<navPoint id=\"p${i + 1}\" playOrder=\"${i + 1}\"><navLabel><text>${esc(c.title)}</text></navLabel><content src=\"kapittel-${i + 1}.xhtml\"/></navPoint>" }.joinToString("\n")}
+${EpubMarkup.ncxPoints(outline)}
 </navMap>
 </ncx>""")
         val modified = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
@@ -200,10 +224,10 @@ ${nonEmpty.indices.joinToString("\n") { "    <itemref idref=\"k${it + 1}\"/>" }}
 
     /**
      * JPEG på maks [MAX_IMAGE] px og 80 % kvalitet, så fila holder seg liten (Kindle har grenser for størrelse).
-     * [gray]: gråtoneversjon laget for lesebrett uten farger (se FigureCleanup.einkGray).
+     * [gray]: gråtoneversjon laget for lesebrett uten farger (se FigureCleanup.einkGray). [trim]: uten hvite marger.
      */
-    private fun jpegOf(path: String, gray: Boolean = false): ByteArray? {
-        val bmp = ImageOps.decode(path) ?: return null
+    private fun jpegOf(path: String, gray: Boolean = false, trim: Boolean = false): ByteArray? {
+        val bmp = ImageOps.decode(path)?.let { if (trim) withoutMargins(it) else it } ?: return null
         val scale = MAX_IMAGE.toFloat() / maxOf(bmp.width, bmp.height)
         var small = if (scale < 1f) Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true) else bmp
         if (gray) {
@@ -222,9 +246,17 @@ ${nonEmpty.indices.joinToString("\n") { "    <itemref idref=\"k${it + 1}\"/>" }}
         return out.toByteArray()
     }
 
+    private fun withoutMargins(bmp: Bitmap): Bitmap {
+        val px = IntArray(bmp.width * bmp.height)
+        bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+        val (l, t, r, b) = CoverTrim.bounds(px, bmp.width, bmp.height)
+        if (r - l == bmp.width && b - t == bmp.height) return bmp
+        return Bitmap.createBitmap(bmp, l, t, r - l, b - t).also { bmp.recycle() }
+    }
+
     private const val MAX_IMAGE = 1200
 
-    private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+    private fun esc(s: String) = EpubMarkup.esc(s)
 
     // Enkel CSS som Kindle forstår: marger, kantlinjer og bakgrunnsfarge, ingen avansert layout.
     private const val CSS = """body { margin: 0 2%; }

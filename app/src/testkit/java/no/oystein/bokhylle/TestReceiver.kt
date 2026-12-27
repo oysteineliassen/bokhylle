@@ -12,7 +12,10 @@ import android.net.Uri
 import android.util.Log
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import no.oystein.bokhylle.core.BlockType
 import no.oystein.bokhylle.core.Json
+import no.oystein.bokhylle.core.LayoutBlock
+import no.oystein.bokhylle.core.PageLayout
 import no.oystein.bokhylle.core.arr
 import no.oystein.bokhylle.core.obj
 import no.oystein.bokhylle.data.Page
@@ -259,6 +262,43 @@ class TestReceiver : BroadcastReceiver() {
                 "skadet=$brokenOk bøker=$booksAfter tegninger=$drawingsOk",
         )
         app.repo.deleteBook(copyId)
+        testEpub(app, dir)
+    }
+
+    /**
+     * EPUB av en liten bok med innholdsside, deler, dikt og et bredt omslagsbilde med hvite marger. Skriver til loggen
+     * («test: epubinnhold …») om alle filene er velformet, og hva som ble av linjeskift, innholdsliste og omslag.
+     */
+    private suspend fun testEpub(app: BokhylleApp, dir: File) {
+        val bookId = app.repo.createBook("Epubtest", "")
+        val wide = Bitmap.createBitmap(1200, 630, Bitmap.Config.ARGB_8888)
+        Canvas(wide).apply { drawColor(Color.WHITE); drawRect(390f, 0f, 810f, 630f, Paint().apply { color = Color.rgb(30, 60, 120) }) }
+        val image = File(dir, "omslag.png").also { f -> f.outputStream().use { wide.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        app.repo.setCoverImage(bookId, Uri.fromFile(image))
+        fun h(t: String) = LayoutBlock(BlockType.HEADING, t)
+        fun p(t: String) = LayoutBlock(BlockType.PARAGRAPH, t)
+        listOf(
+            listOf(h("Innhold"), h("DEL 1 SOLEN 9"), p("1 Lys 11\n2 Varme 23")),
+            listOf(h("DEL 1"), h("SOLEN")),
+            listOf(h("1 Lys"), p("Dikt & vers\nlinje to")),
+        ).forEachIndexed { i, blocks ->
+            app.db.pages().insert(Page(bookId = bookId, bildeSti = File(dir, "finnes-ikke-$i").path, sorteringsIndeks = i, status = Page.STATUS_FERDIG,
+                layoutJson = PageLayout(blocks).encode(), kildeHash = "epubtest-$i"))
+        }
+        val out = java.io.ByteArrayOutputStream()
+        no.oystein.bokhylle.backup.EpubExporter.export(app, bookId, out)
+        val files = mutableMapOf<String, ByteArray>()
+        java.util.zip.ZipInputStream(out.toByteArray().inputStream()).use { zip ->
+            while (true) { val e = zip.nextEntry ?: break; files[e.name] = zip.readBytes() }
+        }
+        val valid = files.filterKeys { k -> listOf(".xhtml", ".ncx", ".opf", ".xml").any { k.endsWith(it) } }.values.all { bytes ->
+            runCatching { javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(bytes.inputStream()) }.isSuccess
+        }
+        val text = files.filterKeys { it.contains("kapittel-") }.values.joinToString("") { String(it) }
+        val nav = String(files["OEBPS/nav.xhtml"] ?: ByteArray(0)).replace(Regex("<head>.*</head>|<h1>.*</h1>|</?(?!/?ol\\b)[^>]+>"), "").replace(Regex("\\s+"), " ")
+        val cover = files["OEBPS/bilder/omslag.jpg"]?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
+        Log.d(TAG, "test: epubinnhold gyldig=$valid br=${text.contains("Dikt &amp; vers<br/>linje to")} omslag=${cover?.width}x${cover?.height} nav=$nav")
+        app.repo.deleteBook(bookId)
     }
 
     private suspend fun report(app: BokhylleApp, title: String) {
