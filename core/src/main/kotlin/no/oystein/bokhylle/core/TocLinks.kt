@@ -28,13 +28,18 @@ object TocLinks {
         return out
     }
 
-    /** Er siden en innholdsfortegnelse? Minst fire oppføringer, og de er minst 40 % av linjene med tekst. */
+    /**
+     * Er siden en innholdsfortegnelse? Minst fire oppføringer, og de er minst 40 % av linjene med tekst. Sidetallene
+     * stiger nedover; i en kildeliste («… Oslo, 2019») er tallene bakerst årstall eller hulter til bulter.
+     */
     fun isTocPage(layout: PageLayout): Boolean {
         val lines = layout.blocks.filter { it.type != BlockType.FIGURE && it.type != BlockType.FOOTNOTE }
             .flatMap { b -> b.text.split('\n').filter { it.isNotBlank() } }
         if (lines.isEmpty()) return false
-        val hits = lines.count { entry.containsMatchIn(it) }
-        return hits >= MIN_ENTRIES && hits >= 0.4f * lines.size
+        val hits = lines.mapNotNull { entry.find(it)?.groupValues?.get(2)?.toInt() }
+        if (hits.size < MIN_ENTRIES || hits.size < 0.4f * lines.size) return false
+        val drops = hits.zipWithNext().count { (a, b) -> b < a }
+        return hits.count { it in 1900..2100 } * 2 < hits.size && drops * 3 <= hits.size
     }
 
     /**

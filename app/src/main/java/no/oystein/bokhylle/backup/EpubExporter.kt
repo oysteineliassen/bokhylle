@@ -11,6 +11,8 @@ import no.oystein.bokhylle.core.EpubNotes
 import no.oystein.bokhylle.core.LayoutBlock
 import no.oystein.bokhylle.core.LayoutMarkup
 import no.oystein.bokhylle.core.PageLayout
+import no.oystein.bokhylle.core.SourceLinks
+import no.oystein.bokhylle.core.Sources
 import no.oystein.bokhylle.data.Page
 import no.oystein.bokhylle.image.ImageOps
 import java.io.ByteArrayOutputStream
@@ -52,9 +54,12 @@ object EpubExporter {
                 page.ocrTekst.split(Regex("\\n\\s*\\n")).filter { it.isNotBlank() }.map { LayoutBlock(BlockType.PARAGRAPH, it.replace('\n', ' ')) },
             )
             page.redigertTekst?.let { LayoutMarkup.parse(it, base, keepLines = true) } ?: base
-        }
+        }.let(Sources::normalize)
         val headings = BookOutline.entries(layouts).associateBy { it.page to it.block }
         val tocPages = BookOutline.tocPages(layouts)
+        val sources = SourceLinks(layouts, tocPages)
+        val sourceFiles = mutableMapOf<String, String>() // oppføring i kildelisten → filen den står i
+        val sourceRefs = mutableMapOf<String, String>() // oppføring → det første tallet i teksten som viser til den
 
         layouts.forEachIndexed { pi, layout ->
             // Bokas egen innholdsfortegnelse står for seg, så den ikke havner bakerst i forordet.
@@ -65,15 +70,34 @@ object EpubExporter {
             }
             val notes = layout.blocks.filter { it.type == BlockType.FOOTNOTE }
             val links = EpubNotes(pi, notes.map { it.number })
-            fun inline(text: String, file: String = chapters.last().file) = links.link(EpubMarkup.lines(text), file)
+            var block = 0 // blokken som skrives nå
+            fun inline(text: String, file: String = chapters.last().file) = links.link(EpubMarkup.lines(text), file) { number ->
+                sources.find(pi, block, number)?.let { entry ->
+                    val id = "q${entry.id}".takeIf { entry.id !in sourceRefs }
+                    if (id != null) sourceRefs[entry.id] = "$file#$id"
+                    SourceLinks.reference(entry, number, id)
+                }
+            }
+            /** Avsnittet, med oppføringene i kildelisten som mål for lenkene. */
+            fun paragraph(text: String): String {
+                val lines = text.trim().lines()
+                if (lines.indices.none { sources.entryAt(pi, block, it) != null }) return inline(text)
+                return lines.mapIndexed { i, line ->
+                    val entry = sources.entryAt(pi, block, i) ?: return@mapIndexed inline(line)
+                    val file = chapters.last().file
+                    sourceFiles[entry.id] = file
+                    SourceLinks.target(entry, inline(line), sourceRefs[entry.id]?.removePrefix("$file#")?.let { if ('#' in it) it else "#$it" })
+                }.joinToString("<br/>")
+            }
             val body = layout.blocks.filter { it.type != BlockType.FOOTNOTE }
             val blockIndex = layout.blocks.indices.filter { layout.blocks[it].type != BlockType.FOOTNOTE }
             body.forEachIndexed { bi, b ->
                 val continuing = bi == 0 && layout.continuesFromPrevious && b.type == BlockType.PARAGRAPH && openParagraph != null
                 if (!continuing) closeParagraph()
+                block = blockIndex[bi]
                 when (b.type) {
                     BlockType.HEADING -> {
-                        val heading = headings[pi to blockIndex[bi]]
+                        val heading = headings[pi to block]
                         if (heading != null) {
                             if (chapters.last().body.isNotEmpty()) begin(heading.title)
                             // Boka begynner rett på «DEL 1»: den må hete det, ellers får kapitlene ingen del å ligge under.
@@ -82,7 +106,7 @@ object EpubExporter {
                         chapters.last().body.append("<h2>").append(inline(b.text)).append("</h2>\n")
                     }
                     BlockType.PARAGRAPH -> {
-                        val text = inline(b.text)
+                        val text = paragraph(b.text)
                         if (continuing) openParagraph!!.append(if (openParagraph!!.endsWith("-")) "" else " ").append(text)
                         else if (bi == body.lastIndex && layout.continuesToNext) openParagraph = StringBuilder(text)
                         else chapters.last().body.append("<p>").append(text).append("</p>\n")
@@ -166,7 +190,7 @@ object EpubExporter {
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="nb" xml:lang="nb">
 <head><title>${esc(c.title)}</title><link rel="stylesheet" type="text/css" href="stil.css"/></head>
 <body>
-${c.body}</body>
+${SourceLinks.resolve(c.body.toString(), c.file, sourceFiles)}</body>
 </html>""")
         }
         add("OEBPS/nav.xhtml", """<?xml version="1.0" encoding="UTF-8"?>

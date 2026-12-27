@@ -17,13 +17,16 @@ class EpubNotes(private val page: Int, private val numbers: List<String?>) {
     fun backLink(note: Int): String? = refs[note]
     fun fileOf(note: Int, otherwise: String): String = files.getOrPut(note) { otherwise }
 
-    /** Gjør «[^3]» og «[^32,33]» i [xhtml], som står i [file], til hevede tall. Tall uten fotnote på siden får ingen lenke. */
-    fun link(xhtml: String, file: String): String = xhtml.replace(PageLayout.FOOTNOTE_REF) { m ->
+    /**
+     * Gjør «[^3]» og «[^32,33]» i [xhtml], som står i [file], til hevede tall med lenke til fotnoten. Tall uten fotnote på
+     * siden sendes til [other] (kildelisten), som gir lenken eller null.
+     */
+    fun link(xhtml: String, file: String, other: (String) -> String? = { null }): String = xhtml.replace(PageLayout.FOOTNOTE_REF) { m ->
         val ref = m.groupValues[1]
         var anchor: String? = null
         val linked = ref.replace(TOKEN) { t ->
             val note = indexOf(t.value)
-            if (note < 0) return@replace t.value
+            if (note < 0) return@replace other(t.value) ?: t.value
             val home = fileOf(note, file)
             // Bare den første henvisningen får id: den samme noten kan være brukt flere ganger på siden.
             val first = note !in refs

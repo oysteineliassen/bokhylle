@@ -266,7 +266,7 @@ class TestReceiver : BroadcastReceiver() {
     }
 
     /**
-     * EPUB av en liten bok med innholdsside, deler, dikt og et bredt omslagsbilde med hvite marger. Skriver til loggen
+     * EPUB av en liten bok med innholdsside, deler, dikt, fotnote, kildeliste og et bredt omslagsbilde med hvite marger. Skriver til loggen
      * («test: epubinnhold …») om alle filene er velformet, og hva som ble av linjeskift, innholdsliste og omslag.
      */
     private suspend fun testEpub(app: BokhylleApp, dir: File) {
@@ -281,7 +281,8 @@ class TestReceiver : BroadcastReceiver() {
             listOf(h("Innhold"), h("DEL 1 SOLEN 9"), p("1 Lys 11\n2 Varme 23")),
             listOf(h("DEL 1"), h("SOLEN")),
             // En ny overskrift mellom fotnotetallet og fotnoten.
-            listOf(h("1 Lys"), p("Dikt & vers\nlinje to[^1]"), h("2 Varme"), p("Mer."), LayoutBlock(BlockType.FOOTNOTE, "Noten.", number = "1")),
+            listOf(h("1 Lys"), p("Dikt & vers\nlinje to[^1]"), h("2 Varme"), p("Mer.[^2]"), LayoutBlock(BlockType.FOOTNOTE, "Noten.", number = "1")),
+            listOf(h("Kilder"), p("1. Forfatter, 2018\n2. Forfatter, 2019")),
         ).forEachIndexed { i, blocks ->
             app.db.pages().insert(Page(bookId = bookId, bildeSti = File(dir, "finnes-ikke-$i").path, sorteringsIndeks = i, status = Page.STATUS_FERDIG,
                 layoutJson = PageLayout(blocks).encode(), kildeHash = "epubtest-$i"))
