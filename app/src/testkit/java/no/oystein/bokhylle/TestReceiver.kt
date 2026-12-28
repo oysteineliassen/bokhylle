@@ -263,6 +263,39 @@ class TestReceiver : BroadcastReceiver() {
         )
         app.repo.deleteBook(copyId)
         testEpub(app, dir)
+        testBreaks(app, dir)
+    }
+
+    /** Stjernen mellom to deler av teksten: står på side 1, utelatt av Claude på side 2, der telefonens linjer viser hullet. */
+    private suspend fun testBreaks(app: BokhylleApp, dir: File) {
+        val bookId = app.repo.createBook("Skilletest", "")
+        fun p(t: String) = LayoutBlock(BlockType.PARAGRAPH, t)
+        val first = PageLayout(listOf(p("Den første delen slutter her."), p("*")), pageNumber = "1")
+        val texts = listOf("Den andre delen begynner øverst på siden og fortsetter noen linjer nedover, helt til den er ferdig.",
+            "Noen uker senere hadde alt forandret seg, og ingen snakket lenger om det som skjedde den gangen i fjor.")
+        val second = PageLayout(texts.map(::p), pageNumber = "2")
+        val lines = texts.flatMapIndexed { i, t ->
+            t.chunked(25).mapIndexed { k, c ->
+                val top = 0.1f + (i * 6 + k) * 0.03f
+                no.oystein.bokhylle.core.OcrLine(c.trim(), 0.1f, top, 0.1f + c.length * 0.03f, top + 0.02f)
+            }
+        }
+        listOf(first to emptyList(), second to lines).forEachIndexed { i, (layout, ocr) ->
+            app.db.pages().insert(Page(bookId = bookId, bildeSti = File(dir, "finnes-ikke-$i").path, sorteringsIndeks = i, status = Page.STATUS_FERDIG,
+                ocrTekst = layout.plainText(), ocrLinjer = no.oystein.bokhylle.core.OcrPage(ocr).encode(), blocksJson = layout.encode(), kildeHash = "skilletest-$i"))
+        }
+        app.processor.rebuild(bookId)
+        val shown = app.db.pages().forBook(bookId).map { pg ->
+            PageLayout.decode(pg.layoutJson)?.blocks.orEmpty().joinToString("") { if (it.text == "*") "*" else "a" }
+        }
+        val out = java.io.ByteArrayOutputStream()
+        no.oystein.bokhylle.backup.EpubExporter.export(app, bookId, out)
+        var marks = 0
+        java.util.zip.ZipInputStream(out.toByteArray().inputStream()).use { zip ->
+            while (true) { val e = zip.nextEntry ?: break; if (e.name.endsWith(".xhtml")) marks += String(zip.readBytes()).split("<p class=\"skille\">*</p>").size - 1 }
+        }
+        Log.d(TAG, "test: skille sider=${shown.joinToString("|")} epub=$marks")
+        app.repo.deleteBook(bookId)
     }
 
     /**

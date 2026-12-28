@@ -17,13 +17,15 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import no.oystein.bokhylle.core.BlockType
 import no.oystein.bokhylle.core.ReadingFlow
+import no.oystein.bokhylle.core.SceneBreaks
 import no.oystein.bokhylle.core.TocLinks
 
 /** [CHAPTER] og [SUBHEADING] når innholdsfortegnelsen skiller hovedkapitler fra underkapitler, ellers [HEADING]. */
-enum class TextKind { CHAPTER, HEADING, SUBHEADING, PARAGRAPH, CAPTION }
+enum class TextKind { CHAPTER, HEADING, SUBHEADING, PARAGRAPH, CAPTION, BREAK }
 
 /** Det som vises på én skjermside. [block] er indeksen i lesestrømmen, [start] der utsnittet begynner i blokkens tekst. */
 sealed class ScreenItem {
@@ -61,6 +63,8 @@ class ReaderStyles(private val settings: ReaderSettings) {
     val heading = headingOf(1.3f)
     val subheading = headingOf(1.1f, FontWeight.SemiBold)
     val caption = body.copy(fontSize = (settings.fontSize * 0.85f).sp, lineHeight = (settings.fontSize * 0.85f * 1.35f).sp, fontStyle = FontStyle.Italic)
+    /** Stjernen mellom to deler av teksten står midt på linjen. */
+    val sceneBreak = body.copy(textAlign = TextAlign.Center)
     val boxText = body.copy(fontSize = (settings.fontSize * 0.92f).sp, lineHeight = (settings.fontSize * 0.92f * settings.lineHeight).sp)
     val boxTitle = boxText.copy(fontWeight = FontWeight.Bold)
 
@@ -70,6 +74,7 @@ class ReaderStyles(private val settings: ReaderSettings) {
         TextKind.SUBHEADING -> subheading
         TextKind.PARAGRAPH -> body
         TextKind.CAPTION -> caption
+        TextKind.BREAK -> sceneBreak
     }
 
     /** Luft mellom blokker og innvendig marg i faktabokser (px), ut fra skriftstørrelsen. */
@@ -172,7 +177,7 @@ class Paginator(
                             else -> TextKind.HEADING
                         }
                         BlockType.CAPTION -> TextKind.CAPTION
-                        else -> TextKind.PARAGRAPH
+                        else -> if (SceneBreaks.isBreak(b.text)) TextKind.BREAK else TextKind.PARAGRAPH
                     }
                     val full = annotate(b)
                     if (full.isEmpty()) continue

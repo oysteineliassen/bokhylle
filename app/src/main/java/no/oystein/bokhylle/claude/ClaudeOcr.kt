@@ -137,6 +137,8 @@ object ClaudeOcr {
           * "paragraph": ett avsnitt brødtekst. Slå sammen linjene i avsnittet til én tekst, og fjern orddeling ved
             linjeslutt («bok-» + «hylle» → «bokhylle»), men behold bindestrek i ord som skal ha den («NRK-sjefen»).
             Er siste ord på siden delt over til neste side, la det stå med bindestrek til slutt.
+            Står det en stjerne (*, *** eller et lignende tegn) midt på linjen mellom to deler av teksten, er den et eget
+            "paragraph" med bare «*», også øverst eller nederst på siden. Den er ikke pynt og skal aldri utelates.
           * "box": faktaboks, digresjon eller annen innrammet/farget tekst utenfor brødteksten. Tittel i "title",
             innhold i "text" (avsnitt skilt med en blank linje).
           * "figure": bilde, illustrasjon, diagram, kart eller tabell som bilde. "description": kort beskrivelse

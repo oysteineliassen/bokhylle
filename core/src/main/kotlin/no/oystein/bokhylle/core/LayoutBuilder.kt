@@ -246,7 +246,7 @@ object LayoutBuilder {
             val firstNext = next?.blocks?.firstOrNull { it.type in setOf(BlockType.PARAGRAPH, BlockType.HEADING) }
             var updated = layout
             var updatedNext = next
-            if (lastText != null && firstNext?.type == BlockType.PARAGRAPH) {
+            if (lastText != null && firstNext?.type == BlockType.PARAGRAPH && !SceneBreaks.isBreak(lastText) && !SceneBreaks.isBreak(firstNext)) {
                 val t = lastText.text.trimEnd()
                 val endsOpen = t.isNotEmpty() && t.last() !in ".!?:»”\"…)"
                 val nextLower = firstNext.text.firstOrNull()?.isLowerCase() == true

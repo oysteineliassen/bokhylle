@@ -449,6 +449,10 @@ const [, coverW, coverH] = epubLine.match(/omslag=(\d+)x(\d+)/) || [];
 if (Math.abs(coverW - 420) > 6 || +coverH !== 630) fail('de hvite margene rundt omslaget ble ikke fjernet: ' + epubLine);
 if (!/lenker=4\/4 /.test(epubLine)) fail('lenkene til fotnoter og kilder i EPUB-en virker ikke: ' + epubLine);
 if (!/DEL 1: SOLEN <ol> 1 Lys 2 Varme <\/ol> Kilder /.test(epubLine) || /SOLEN 9/.test(epubLine)) fail('innholdslisten i EPUB-en er feil: ' + epubLine);
+let breakLine = '';
+for (let i = 0; i < 20 && !breakLine; i++) { breakLine = (log().match(/test: skille .*/) || [''])[0]; if (!breakLine) await sleep(1000); }
+console.log('  ' + (breakLine || 'ingen svar fra skilletesten'));
+if (!/sider=a\*\|a\*a epub=2/.test(breakLine)) fail('stjernen mellom to deler av teksten mangler: ' + breakLine);
 const txtSize = +(backupLine.match(/txt=(\d+)/) || [0, 0])[1];
 if (txtSize < 100) fail('tekstfilen er for liten');
 assertAlive();

@@ -11,6 +11,7 @@ import no.oystein.bokhylle.core.EpubNotes
 import no.oystein.bokhylle.core.LayoutBlock
 import no.oystein.bokhylle.core.LayoutMarkup
 import no.oystein.bokhylle.core.PageLayout
+import no.oystein.bokhylle.core.SceneBreaks
 import no.oystein.bokhylle.core.SourceLinks
 import no.oystein.bokhylle.core.Sources
 import no.oystein.bokhylle.data.Page
@@ -92,7 +93,7 @@ object EpubExporter {
             val body = layout.blocks.filter { it.type != BlockType.FOOTNOTE }
             val blockIndex = layout.blocks.indices.filter { layout.blocks[it].type != BlockType.FOOTNOTE }
             body.forEachIndexed { bi, b ->
-                val continuing = bi == 0 && layout.continuesFromPrevious && b.type == BlockType.PARAGRAPH && openParagraph != null
+                val continuing = bi == 0 && layout.continuesFromPrevious && b.type == BlockType.PARAGRAPH && openParagraph != null && !SceneBreaks.isBreak(b)
                 if (!continuing) closeParagraph()
                 block = blockIndex[bi]
                 when (b.type) {
@@ -105,7 +106,9 @@ object EpubExporter {
                         }
                         chapters.last().body.append("<h2>").append(inline(b.text)).append("</h2>\n")
                     }
-                    BlockType.PARAGRAPH -> {
+                    BlockType.PARAGRAPH -> if (SceneBreaks.isBreak(b)) {
+                        chapters.last().body.append("<p class=\"skille\">").append(EpubMarkup.lines(b.text)).append("</p>\n")
+                    } else {
                         val text = paragraph(b.text)
                         if (continuing) openParagraph!!.append(if (openParagraph!!.endsWith("-")) "" else " ").append(text)
                         else if (bi == body.lastIndex && layout.continuesToNext) openParagraph = StringBuilder(text)
@@ -288,6 +291,7 @@ ${nonEmpty.indices.joinToString("\n") { "    <itemref idref=\"k${it + 1}\"/>" }}
     private const val CSS = """body { margin: 0 2%; }
 h2 { margin: 1.5em 0 0.8em 0; }
 p { margin: 0 0 0.5em 0; text-indent: 0; }
+p.skille { margin: 1em 0; text-align: center; }
 aside.boks { margin: 1em 0; padding: 0.6em 0.8em; border: 2px solid #555555; background-color: #e8f0ea; }
 aside.boks h3 { margin: 0 0 0.4em 0; }
 figure { margin: 1em 0; text-align: center; }

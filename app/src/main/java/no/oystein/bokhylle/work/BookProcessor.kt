@@ -22,6 +22,7 @@ import no.oystein.bokhylle.core.PageNumber
 import no.oystein.bokhylle.core.PageNumberDetector
 import no.oystein.bokhylle.core.PageFlag
 import no.oystein.bokhylle.core.PageOrdering
+import no.oystein.bokhylle.core.SceneBreaks
 import no.oystein.bokhylle.core.obj
 import no.oystein.bokhylle.data.Page
 import no.oystein.bokhylle.data.PageImages
@@ -104,11 +105,13 @@ class BookProcessor(private val app: BokhylleApp) {
                     .zip(claudePages.map { ocr[it.id]?.lines.orEmpty() }),
             )
             .let { list -> claudePages.map { it.id }.zip(list).toMap() }
+        // Stjernen mellom to deler av teksten settes inn igjen der den mangler.
+        val usesBreaks = (restored.values + mlLayouts.values).any { l -> l.blocks.any(SceneBreaks::isBreak) }
         val layouts = LayoutBuilder.linkPages(
             done.mapNotNull { p ->
                 val l = restored[p.id]
                     ?.let { LayoutOps.applyRegions(it, ManualRegion.decode(p.manuelleOmrader)) } ?: mlLayouts[p.id]
-                l?.let { p.id to it }
+                l?.let { p.id to SceneBreaks.restore(it, ocr[p.id]?.lines.orEmpty(), usesBreaks) }
             },
         ).toMap()
 
@@ -235,7 +238,7 @@ class BookProcessor(private val app: BokhylleApp) {
         private const val TAG = "Bokhylle"
 
         /** Øk når oppsettet lages annerledes, så bøkene bygges om når de åpnes (se [rebuildIfOutdated]). */
-        const val LAYOUT_VERSION = 7
+        const val LAYOUT_VERSION = 8
 
         /** Øk når utklippingen av figurer forbedres, så eksisterende figurer lages på nytt. */
         private const val FIGURE_VERSION = 5

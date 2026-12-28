@@ -159,6 +159,7 @@ object ReadingFlow {
                 val first = k == 0
                 // Avsnittet fortsetter fra forrige bokside: legges til det forrige.
                 val continues = first && b.type == BlockType.PARAGRAPH && prevPara != null && !forceBreak &&
+                    !SceneBreaks.isBreak(b) && !SceneBreaks.isBreak(prevPara.text) &&
                     (layout.continuesFromPrevious || prevLayout?.continuesToNext == true || endsOpen(prevPara.text) ||
                         text.firstOrNull()?.isLowerCase() == true)
                 if (continues) {

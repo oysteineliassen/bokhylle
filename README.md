@@ -108,6 +108,9 @@ Uten API-nøkkel (eller uten nett) brukes ML Kit på telefonen. Med nøkkel er C
   innholdslisten har kapitlene under «DEL n» uten overskriftene fra bokas egne innholdssider. Etterord, noter og register
   etter den siste delen står for seg. Tall i teksten lenker til fotnoten eller til kildelisten bakerst, og tilbake. Begynner
   kildene på nytt for hvert kapittel, brukes kapittelets egen del av listen; er det tvil, får tallet ingen lenke.
+- **Skiller i teksten**: en stjerne midt på linjen mellom to deler av teksten vises midtstilt. Har Claude utelatt den, settes den
+  inn igjen der telefonens tekstgjenkjenning viser et hull mellom avsnittene. Det skjer når boka åpnes, uten ny analyse.
+  Sider som er rettet for hånd, røres ikke.
 - **Figurer i gråtoner** (valg ved EPUB-eksport og «Send til Kindle», på som standard): figurene lages for Kindle uten
   farger, så lyse linjer på farget bakgrunn fortsatt synes. Slå av for Kindle Colorsoft og Kindle-appen.
 
