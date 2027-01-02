@@ -274,7 +274,7 @@ class TestReceiver : BroadcastReceiver() {
         val rows = listOf(
             Triple("|Det regnet hele uken, og veien", 0f, 0), Triple("var nesten borte for dem alle.", 0f, 0),
             Triple("|Ingen hadde sett båten siden", 0.04f, 0), Triple("mandag morgen i forrige uke.", 0f, 0),
-            Triple("|22. juli: Styrkene rykket fram", 0.04f, 0), Triple("mot byen i øst og i sør.", 0.3f, 0),
+            Triple("|22. juli: Styrkene rykket fram", 0.04f, 0), Triple("mot byen i øst og i sør.", 0.27f, 0),
             Triple("|25. juli: Ingenting nytt.", 0.04f, 0),
             Triple("|Klokka seks slo han på lampen", 0.04f, 0), Triple("selv om det ennå var lyst ute.", 0f, 0),
             Triple("|Havnesjefen noterte tiden i", 0f, 1), Triple("boka si og gikk inn igjen.", 0f, 0),
@@ -286,7 +286,7 @@ class TestReceiver : BroadcastReceiver() {
             val y = 0.1f + row++ * 0.03f
             var x = 0.1f + left * 0.8f
             val words = t.removePrefix("|").split(' ').mapIndexed { i, w ->
-                if (i == 2 && "juli:" in t) x = 0.1f + 0.3f * 0.8f
+                if (i == 2 && "juli:" in t) x = 0.1f + 0.27f * 0.8f
                 no.oystein.bokhylle.core.OcrElement(w, x, y, x + w.length * 0.02f, y + 0.02f).also { x = it.right + 0.01f }
             }
             no.oystein.bokhylle.core.OcrLine(t.removePrefix("|"), words.first().left, y, words.last().right, y + 0.02f, elements = words)
