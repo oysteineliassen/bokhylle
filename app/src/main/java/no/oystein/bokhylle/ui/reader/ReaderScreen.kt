@@ -362,7 +362,6 @@ fun ReaderScreen(bookId: Long, onBack: () -> Unit, startPageId: Long? = null) {
             ) {
                 Column(
                     Modifier.fillMaxWidth().padding(start = hPad, end = hPad, top = topPad).height(with(density) { heightPx.toDp() }),
-                    verticalArrangement = Arrangement.spacedBy(with(density) { styles.spacing(density).toDp() }),
                 ) {
                     ScreenContent(
                         screen, styles, theme,
@@ -673,7 +672,6 @@ private fun ScreenPreview(screen: Screen, styles: ReaderStyles, theme: ReaderThe
                 Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).requiredSize(fullW, fullH)
                     .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0f) }
                     .padding(start = hPad, end = hPad, top = hPad / 2),
-                verticalArrangement = Arrangement.spacedBy(with(density) { styles.spacing(density).toDp() }),
             ) {
                 ScreenContent(
                     screen, styles, theme, highlights = emptyList(), selection = null, bookmark = null,
@@ -724,8 +722,12 @@ private fun ScreenContent(
     }
 
     for ((index, item) in screen.items.withIndex()) {
+        if (index > 0) {
+            val gap = (item as? ScreenItem.Text)?.gap ?: styles.spacing(density)
+            Spacer(Modifier.height(with(density) { gap.toDp() }))
+        }
         when (item) {
-            is ScreenItem.Text -> MarkedText(index, item.text, item.block, item.start, styles.of(item.kind))
+            is ScreenItem.Text -> MarkedText(index, item.text, item.block, item.start, styles.of(item))
             is ScreenItem.Box -> {
                 val pad = with(density) { styles.boxPadding(density).toDp() }
                 Column(

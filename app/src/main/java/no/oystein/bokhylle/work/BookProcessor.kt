@@ -8,6 +8,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import no.oystein.bokhylle.BokhylleApp
 import no.oystein.bokhylle.core.BlockType
+import no.oystein.bokhylle.core.Indents
 import no.oystein.bokhylle.core.Json
 import no.oystein.bokhylle.core.LayoutBuilder
 import no.oystein.bokhylle.core.LayoutInput
@@ -107,13 +108,14 @@ class BookProcessor(private val app: BokhylleApp) {
             .let { list -> claudePages.map { it.id }.zip(list).toMap() }
         // Stjernen mellom to deler av teksten settes inn igjen der den mangler.
         val usesBreaks = (restored.values + mlLayouts.values).any { l -> l.blocks.any(SceneBreaks::isBreak) }
-        val layouts = LayoutBuilder.linkPages(
+        val laidOut = LayoutBuilder.linkPages(
             done.mapNotNull { p ->
                 val l = restored[p.id]
                     ?.let { LayoutOps.applyRegions(it, ManualRegion.decode(p.manuelleOmrader)) } ?: mlLayouts[p.id]
                 l?.let { p.id to SceneBreaks.restore(it, ocr[p.id]?.lines.orEmpty(), usesBreaks) }
             },
-        ).toMap()
+        )
+        val layouts = laidOut.map { it.first }.zip(Indents.measure(laidOut.map { (id, l) -> l to ocr[id]?.lines.orEmpty() })).toMap()
 
         // 4. Lagre bare det som er endret, og bare feltene sorteringen og oppsettet eier.
         var changed = 0
@@ -238,7 +240,7 @@ class BookProcessor(private val app: BokhylleApp) {
         private const val TAG = "Bokhylle"
 
         /** Øk når oppsettet lages annerledes, så bøkene bygges om når de åpnes (se [rebuildIfOutdated]). */
-        const val LAYOUT_VERSION = 8
+        const val LAYOUT_VERSION = 9
 
         /** Øk når utklippingen av figurer forbedres, så eksisterende figurer lages på nytt. */
         private const val FIGURE_VERSION = 5

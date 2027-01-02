@@ -111,6 +111,9 @@ Uten API-nøkkel (eller uten nett) brukes ML Kit på telefonen. Med nøkkel er C
 - **Skiller i teksten**: en stjerne midt på linjen mellom to deler av teksten vises midtstilt. Har Claude utelatt den, settes den
   inn igjen der telefonens tekstgjenkjenning viser et hull mellom avsnittene. Det skjer når boka åpnes, uten ny analyse.
   Sider som er rettet for hånd, røres ikke.
+- **Innrykk som i boka**: innrykk på første linje, lister med datoer eller nummer i egen kolonne («22. juli: …»), innrykkede sitater
+  og blanke linjer mellom avsnitt vises i leseren og EPUB-en. De hentes fra linjeposisjonene telefonens tekstgjenkjenning har
+  lagret, når boka åpnes eller eksporteres, uten ny analyse. Bøker med luft mellom avsnittene vises som før.
 - **Figurer i gråtoner** (valg ved EPUB-eksport og «Send til Kindle», på som standard): figurene lages for Kindle uten
   farger, så lyse linjer på farget bakgrunn fortsatt synes. Slå av for Kindle Colorsoft og Kindle-appen.
 

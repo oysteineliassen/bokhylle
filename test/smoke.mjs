@@ -453,6 +453,12 @@ let breakLine = '';
 for (let i = 0; i < 20 && !breakLine; i++) { breakLine = (log().match(/test: skille .*/) || [''])[0]; if (!breakLine) await sleep(1000); }
 console.log('  ' + (breakLine || 'ingen svar fra skilletesten'));
 if (!/sider=a\*\|a\*a epub=2/.test(breakLine)) fail('stjernen mellom to deler av teksten mangler: ' + breakLine);
+let indentLine = '';
+for (let i = 0; i < 20 && !indentLine; i++) { indentLine = (log().match(/test: innrykk .*/) || [''])[0]; if (!indentLine) await sleep(1000); }
+console.log('  ' + (indentLine || 'ingen svar fra innrykktesten'));
+if (!indentLine.includes('blokker=-,first,hanging_inset9,hanging_inset9,first,-+,first ')) fail('innrykkene i boka ble ikke funnet: ' + indentLine);
+if (!/leser=00:vanlig,i0:tett,iik:tett,i(ik)?:tett,i0:tett,00:luft,i0:tett /.test(indentLine)) fail('innrykkene vises feil i leseren: ' + indentLine);
+if (!indentLine.includes('epub=-,inn,heng inne,heng inne,inn,luft,inn')) fail('innrykkene mangler i EPUB-en: ' + indentLine);
 const txtSize = +(backupLine.match(/txt=(\d+)/) || [0, 0])[1];
 if (txtSize < 100) fail('tekstfilen er for liten');
 assertAlive();

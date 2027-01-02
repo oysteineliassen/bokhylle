@@ -44,9 +44,10 @@ object EpubExporter {
         begin(book.tittel)
         val images = mutableListOf<Pair<String, ByteArray>>()
         var openParagraph: StringBuilder? = null // avsnitt som fortsetter på neste side
+        var wrapOpen: (String) -> String = { it } // innrykket til avsnittet som er åpent
 
         fun closeParagraph() {
-            openParagraph?.let { chapters.last().body.append("<p>").append(it).append("</p>\n") }
+            openParagraph?.let { chapters.last().body.append(wrapOpen(it.toString())) }
             openParagraph = null
         }
 
@@ -109,10 +110,14 @@ object EpubExporter {
                     BlockType.PARAGRAPH -> if (SceneBreaks.isBreak(b)) {
                         chapters.last().body.append("<p class=\"skille\">").append(EpubMarkup.lines(b.text)).append("</p>\n")
                     } else {
-                        val text = paragraph(b.text)
+                        // «22. juli:» i egen kolonne, like bred for alle punktene i listen (men ikke i kildelisten, der nummeret er en lenke).
+                        val label = b.text.take(b.label).takeIf { it.isNotEmpty() && sources.entryAt(pi, block, 0) == null }?.let { inline(it) }
+                        val text = if (label != null) inline(b.text.drop(b.label)) else paragraph(b.text)
+                        val column = if (label != null) EpubMarkup.column(listAround(body, bi).map { it.text.take(it.label) }) else 0.0
+                        val wrap = { html: String -> EpubMarkup.paragraph(html, b.indent, b.space, label, column) }
                         if (continuing) openParagraph!!.append(if (openParagraph!!.endsWith("-")) "" else " ").append(text)
-                        else if (bi == body.lastIndex && layout.continuesToNext) openParagraph = StringBuilder(text)
-                        else chapters.last().body.append("<p>").append(text).append("</p>\n")
+                        else if (bi == body.lastIndex && layout.continuesToNext) { openParagraph = StringBuilder(text); wrapOpen = wrap }
+                        else chapters.last().body.append(wrap(text))
                     }
                     BlockType.BOX -> {
                         val c = chapters.last().body
@@ -287,11 +292,17 @@ ${nonEmpty.indices.joinToString("\n") { "    <itemref idref=\"k${it + 1}\"/>" }}
 
     private fun esc(s: String) = EpubMarkup.esc(s)
 
+    /** Punktene med egen kolonne som står rett etter hverandre rundt blokk [i]. */
+    private fun listAround(blocks: List<LayoutBlock>, i: Int): List<LayoutBlock> {
+        val from = (i downTo 0).takeWhile { blocks[it].label > 0 }.last()
+        return blocks.drop(from).takeWhile { it.label > 0 }
+    }
+
     // Enkel CSS som Kindle forstår: marger, kantlinjer og bakgrunnsfarge, ingen avansert layout.
     private const val CSS = """body { margin: 0 2%; }
 h2 { margin: 1.5em 0 0.8em 0; }
-p { margin: 0 0 0.5em 0; text-indent: 0; }
-p.skille { margin: 1em 0; text-align: center; }
+p { margin: 0.5em 0 0 0; text-indent: 0; }
+${EpubMarkup.INDENT_CSS}p.skille { margin: 1em 0; text-align: center; }
 aside.boks { margin: 1em 0; padding: 0.6em 0.8em; border: 2px solid #555555; background-color: #e8f0ea; }
 aside.boks h3 { margin: 0 0 0.4em 0; }
 figure { margin: 1em 0; text-align: center; }

@@ -18,8 +18,11 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import no.oystein.bokhylle.core.BlockType
+import no.oystein.bokhylle.core.Indent
 import no.oystein.bokhylle.core.ReadingFlow
 import no.oystein.bokhylle.core.SceneBreaks
 import no.oystein.bokhylle.core.TocLinks
@@ -29,7 +32,11 @@ enum class TextKind { CHAPTER, HEADING, SUBHEADING, PARAGRAPH, CAPTION, BREAK }
 
 /** Det som vises på én skjermside. [block] er indeksen i lesestrømmen, [start] der utsnittet begynner i blokkens tekst. */
 sealed class ScreenItem {
-    data class Text(val text: AnnotatedString, val kind: TextKind, val block: Int, val start: Int) : ScreenItem()
+    /** [indent]: innrykket fra boka. [gap]: luften over (px) når den ikke er den vanlige mellom blokker. */
+    data class Text(
+        val text: AnnotatedString, val kind: TextKind, val block: Int, val start: Int,
+        val indent: TextIndent? = null, val gap: Float? = null,
+    ) : ScreenItem()
     data class Box(val title: String?, val text: AnnotatedString, val continued: Boolean, val block: Int, val start: Int) : ScreenItem()
     data class Figure(val image: String?, val description: String?, val height: Float, val page: Int) : ScreenItem()
     data object Empty : ScreenItem()
@@ -77,6 +84,11 @@ class ReaderStyles(private val settings: ReaderSettings) {
         TextKind.BREAK -> sceneBreak
     }
 
+    fun of(item: ScreenItem.Text) = item.indent?.let { of(item.kind).copy(textIndent = it) } ?: of(item.kind)
+
+    /** Innrykket på første linje i et avsnitt. */
+    val indent get() = body.fontSize * 1.2f
+
     /** Luft mellom blokker og innvendig marg i faktabokser (px), ut fra skriftstørrelsen. */
     fun spacing(density: Density) = with(density) { (body.fontSize * 0.7f).toPx() }
     fun boxPadding(density: Density) = with(density) { (body.fontSize * 0.8f).toPx() }
@@ -112,7 +124,7 @@ class Paginator(
             pages.clear()
             used = 0f
         }
-        fun gap() = if (items.isEmpty()) 0f else spacing
+        fun gap(own: Float? = null) = if (items.isEmpty()) 0f else own ?: spacing
 
         for ((bi, b) in flow.withIndex()) {
             onEach()
@@ -182,26 +194,28 @@ class Paginator(
                     val full = annotate(b)
                     if (full.isEmpty()) continue
                     var start = 0
+                    val own = if (kind == TextKind.PARAGRAPH) gapAbove(b, flow.getOrNull(bi - 1)) else null
                     // En overskrift nederst på en skjermside flyttes til neste, sammen med teksten under.
                     if (b.type == BlockType.HEADING && used > height * 0.75f) newScreen()
                     while (true) {
                         val text = full.subSequence(start, full.length)
-                        val style = styles.of(kind)
-                        val layoutResult = measurer.measure(text, style, constraints = Constraints(maxWidth = width))
-                        val avail = height - used - gap()
+                        val indent = if (kind == TextKind.PARAGRAPH) indentOf(b, continued = start > 0) else null
+                        fun item(part: AnnotatedString) = ScreenItem.Text(part, kind, bi, start, indent, own)
+                        val layoutResult = measurer.measure(text, styles.of(item(text)), constraints = Constraints(maxWidth = width))
+                        val avail = height - used - gap(own)
                         if (layoutResult.size.height <= avail) {
-                            used += gap() + layoutResult.size.height
-                            items += ScreenItem.Text(text, kind, bi, start)
+                            used += gap(own) + layoutResult.size.height
+                            items += item(text)
                             pages += b.pagesIn(start, full.length)
                             break
                         }
                         val lines = fittingLines(layoutResult, avail)
                         if (lines == 0) {
-                            if (items.isEmpty()) { items += ScreenItem.Text(text, kind, bi, start); pages += b.pagesIn(start, full.length); newScreen(); break }
+                            if (items.isEmpty()) { items += item(text); pages += b.pagesIn(start, full.length); newScreen(); break }
                             newScreen(); continue
                         }
                         val end = layoutResult.getLineEnd(lines - 1)
-                        items += ScreenItem.Text(text.subSequence(0, end), kind, bi, start)
+                        items += item(text.subSequence(0, end))
                         pages += b.pagesIn(start, start + end)
                         newScreen()
                         start = skipSpace(full, start + end)
@@ -213,6 +227,36 @@ class Paginator(
         newScreen()
         if (screens.isEmpty()) screens += Screen(listOf(ScreenItem.Empty), listOf(0))
         return screens
+    }
+
+    /** Luften over avsnittet: som i boka når den er kjent (tett mellom innrykkede avsnitt, en blank linje der boka har det). */
+    private fun gapAbove(b: ReadingFlow.Block, above: ReadingFlow.Block?): Float? = when {
+        above == null || above.type != BlockType.PARAGRAPH || above.missingLabel != null || SceneBreaks.isBreak(above.text) -> null
+        b.space -> with(density) { styles.body.lineHeight.toPx() }
+        b.indent != null -> 0f
+        else -> null
+    }
+
+    /** Innrykket på første linje og på resten. [continued]: avsnittet begynte på forrige skjermside. */
+    private fun indentOf(b: ReadingFlow.Block, continued: Boolean): TextIndent? {
+        val step = styles.indent
+        val (first, rest) = when (b.indent) {
+            null -> return null
+            Indent.FIRST -> step to 0.sp
+            Indent.BLOCK -> step to step
+            Indent.HANGING, Indent.HANGING_INSET -> {
+                val start = if (b.indent == Indent.HANGING_INSET) step else 0.sp
+                // Teksten etter «22. juli:» står i samme kolonne på alle linjene.
+                val column = if (b.label > 0) labelWidth(b.text.take(b.label)) else step
+                start to (start.value + column.value).sp
+            }
+        }
+        return TextIndent(firstLine = if (continued) rest else first, restLine = rest)
+    }
+
+    private fun labelWidth(label: String): TextUnit {
+        fun widthOf(s: String) = measurer.measure(s, styles.body, softWrap = false).size.width
+        return with(density) { (widthOf("$label x") - widthOf("x")).toFloat().coerceIn(0f, width * 0.5f).toSp() }
     }
 
     private fun skipSpace(text: AnnotatedString, from: Int): Int {

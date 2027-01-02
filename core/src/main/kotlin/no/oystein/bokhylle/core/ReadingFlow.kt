@@ -38,6 +38,11 @@ object ReadingFlow {
         val missingCount: Int = 0,
         /** For overskrifter: 1 = hovedkapittel, 2 = underkapittel, 0 = ukjent (boka har ingen brukbar innholdsfortegnelse). */
         val level: Int = 0,
+        val indent: Indent? = null,
+        /** Hvor mange tegn av [text] som står i egen kolonne foran teksten («22. juli:»). */
+        val label: Int = 0,
+        /** Blank linje over avsnittet i boka. */
+        val space: Boolean = false,
     ) {
         /** Boksiden blokken begynner på. */
         val page get() = spans.first().page
@@ -186,7 +191,7 @@ object ReadingFlow {
                 out += Block(
                     type = b.type, text = text, title = b.title, spans = listOf(Span(0, text.length, pi, bi)), notes = notes,
                     breakBefore = forceBreak || chapter, toc = toc, image = b.image, description = b.description, box = b.box,
-                    level = level,
+                    level = level, indent = b.indent, label = b.label, space = b.space,
                 )
                 forceBreak = false
             }

@@ -39,6 +39,12 @@ data class LayoutBlock(
     val kind: FigureKind? = null,
     /** Brukerens valg «ta med / utelat i tegneeksport»; null = etter figurtypen (se [FigureKind.shouldRedraw]). */
     val redraw: Boolean? = null,
+    /** Innrykket i boka (se [Indents]). */
+    val indent: Indent? = null,
+    /** For punkter med hengende innrykk: hvor mange tegn av [text] som står i egen kolonne («22. juli:»). */
+    val label: Int = 0,
+    /** Blank linje over avsnittet i boka. */
+    val space: Boolean = false,
 )
 
 /** Sideoppsettet leseren viser: blokkene i leserekkefølge, og det som ikke hører til brødteksten for seg. */
@@ -67,6 +73,7 @@ data class PageLayout(
                     "description" to b.description, "number" to b.number, "bbox" to b.box?.toList(),
                     "image" to b.image, "photo" to b.photo, "drawing" to b.drawing, "manual" to (if (b.manual) true else null),
                     "kind" to b.kind?.json, "redraw" to b.redraw,
+                    "indent" to b.indent?.json, "label" to b.label.takeIf { it > 0 }, "space" to (if (b.space) true else null),
                 )
             },
         ),
@@ -123,6 +130,9 @@ data class PageLayout(
                     manual = o.bool("manual"),
                     kind = FigureKind.of(o.str("kind")),
                     redraw = o["redraw"] as? Boolean,
+                    indent = Indent.of(o.str("indent")),
+                    label = o.num("label")?.toInt() ?: 0,
+                    space = o.bool("space"),
                 )
             }
             return PageLayout(

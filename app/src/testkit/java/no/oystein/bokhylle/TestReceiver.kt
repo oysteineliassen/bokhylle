@@ -264,6 +264,66 @@ class TestReceiver : BroadcastReceiver() {
         app.repo.deleteBook(copyId)
         testEpub(app, dir)
         testBreaks(app, dir)
+        testIndents(app, dir)
+    }
+
+    /** Innrykk fra boka: datoliste i egen kolonne, innrykk på første linje og en blank linje, i EPUB-en og i leseren. */
+    private suspend fun testIndents(app: BokhylleApp, dir: File) {
+        val bookId = app.repo.createBook("Innrykktest", "")
+        // (linje, venstre kant, luft over); ny blokk der linjen begynner med «|».
+        val rows = listOf(
+            Triple("|Det regnet hele uken, og veien", 0f, 0), Triple("var nesten borte for dem alle.", 0f, 0),
+            Triple("|Ingen hadde sett båten siden", 0.04f, 0), Triple("mandag morgen i forrige uke.", 0f, 0),
+            Triple("|22. juli: Styrkene rykket fram", 0.04f, 0), Triple("mot byen i øst og i sør.", 0.3f, 0),
+            Triple("|25. juli: Ingenting nytt.", 0.04f, 0),
+            Triple("|Klokka seks slo han på lampen", 0.04f, 0), Triple("selv om det ennå var lyst ute.", 0f, 0),
+            Triple("|Havnesjefen noterte tiden i", 0f, 1), Triple("boka si og gikk inn igjen.", 0f, 0),
+            Triple("|Så ringte telefonen endelig", 0.04f, 0), Triple("på kontoret, og alle reiste seg.", 0f, 0),
+        )
+        var row = 0
+        val lines = rows.map { (t, left, air) ->
+            row += air
+            val y = 0.1f + row++ * 0.03f
+            var x = 0.1f + left * 0.8f
+            val words = t.removePrefix("|").split(' ').mapIndexed { i, w ->
+                if (i == 2 && "juli:" in t) x = 0.1f + 0.3f * 0.8f
+                no.oystein.bokhylle.core.OcrElement(w, x, y, x + w.length * 0.02f, y + 0.02f).also { x = it.right + 0.01f }
+            }
+            no.oystein.bokhylle.core.OcrLine(t.removePrefix("|"), words.first().left, y, words.last().right, y + 0.02f, elements = words)
+        }
+        val blocks = rows.joinToString(" ") { it.first }.split("|").map { it.trim() }.filter { it.isNotEmpty() }.map { LayoutBlock(BlockType.PARAGRAPH, it) }
+        val layout = PageLayout(blocks, pageNumber = "1")
+        app.db.pages().insert(Page(bookId = bookId, bildeSti = File(dir, "finnes-ikke").path, sorteringsIndeks = 0, status = Page.STATUS_FERDIG,
+            ocrTekst = layout.plainText(), ocrLinjer = no.oystein.bokhylle.core.OcrPage(lines).encode(), blocksJson = layout.encode(), kildeHash = "innrykktest"))
+        app.processor.rebuild(bookId)
+        val shown = PageLayout.decode(app.db.pages().forBook(bookId).single().layoutJson)!!
+        val codes = shown.blocks.joinToString(",") { b -> (b.indent?.json ?: "-") + (if (b.label > 0) b.label.toString() else "") + (if (b.space) "+" else "") }
+
+        // Leseren: begynner teksten der den skal på første og andre linje, og er det tett mellom avsnittene?
+        val density = androidx.compose.ui.unit.Density(app)
+        val measurer = androidx.compose.ui.text.TextMeasurer(androidx.compose.ui.text.font.createFontFamilyResolver(app), density, androidx.compose.ui.unit.LayoutDirection.Ltr)
+        val styles = no.oystein.bokhylle.ui.reader.ReaderStyles(no.oystein.bokhylle.ui.reader.ReaderSettings())
+        val width = (300 * density.density).toInt()
+        val screens = no.oystein.bokhylle.ui.reader.Paginator(measurer, density, styles, width, 4000, onFootnote = { _, _ -> })
+            .paginate(no.oystein.bokhylle.core.ReadingFlow.build(listOf(shown)))
+        val items = screens.flatMap { it.items }.filterIsInstance<no.oystein.bokhylle.ui.reader.ScreenItem.Text>()
+        val reader = items.joinToString(",") { item ->
+            val l = measurer.measure(item.text, styles.of(item), constraints = androidx.compose.ui.unit.Constraints(maxWidth = width))
+            val em = with(density) { styles.body.fontSize.toPx() }
+            val first = l.getHorizontalPosition(0, true)
+            val second = if (l.lineCount > 1) l.getHorizontalPosition(l.getLineStart(1), true) else -1f
+            val column = item.text.text.indexOf("juli: ").takeIf { it >= 0 }?.let { l.getHorizontalPosition(it + 6, true) }
+            val aligned = if (column != null && second >= 0) (if (kotlin.math.abs(column - second) < em * 0.15f) "k" else "x") else ""
+            (if (first > em) "i" else "0") + (if (second > em) "i" else if (second >= 0) "0" else "") + aligned + ":" + (item.gap?.let { g -> if (g == 0f) "tett" else "luft" } ?: "vanlig")
+        }
+        val out = java.io.ByteArrayOutputStream()
+        no.oystein.bokhylle.backup.EpubExporter.export(app, bookId, out)
+        var epub = ""
+        java.util.zip.ZipInputStream(out.toByteArray().inputStream()).use { zip ->
+            while (true) { val e = zip.nextEntry ?: break; if (e.name.contains("kapittel-")) epub += Regex("<p(?: class=\"([a-z ]+)\")?").findAll(String(zip.readBytes())).joinToString(",") { it.groupValues[1].ifEmpty { "-" } } }
+        }
+        Log.d(TAG, "test: innrykk blokker=$codes leser=$reader epub=$epub")
+        app.repo.deleteBook(bookId)
     }
 
     /** Stjernen mellom to deler av teksten: står på side 1, utelatt av Claude på side 2, der telefonens linjer viser hullet. */

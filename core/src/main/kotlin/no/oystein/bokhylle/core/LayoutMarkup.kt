@@ -44,6 +44,16 @@ object LayoutMarkup {
     fun parse(text: String, original: PageLayout?, keepLines: Boolean = false): PageLayout {
         val joiner = if (keepLines) "\n" else " "
         val figures = ArrayDeque(original?.blocks.orEmpty().filter { it.type == BlockType.FIGURE })
+        // Innrykkene i boka følger avsnittene, også når teksten er rettet.
+        val paragraphs = original?.blocks.orEmpty().filter { it.type == BlockType.PARAGRAPH && !SceneBreaks.isBreak(it) }
+        var nextParagraph = 0
+        fun styled(text: String): LayoutBlock {
+            val b = LayoutBlock(BlockType.PARAGRAPH, text)
+            val i = (nextParagraph until paragraphs.size).firstOrNull { SceneBreaks.startScore(text, SceneBreaks.norm(paragraphs[it].text)) >= 0.7 } ?: return b
+            nextParagraph = i + 1
+            val old = paragraphs[i]
+            return b.copy(indent = old.indent, label = if (text.startsWith(old.text.take(old.label))) old.label else 0, space = old.space)
+        }
         val boxes = ArrayDeque(original?.blocks.orEmpty().filter { it.type == BlockType.BOX })
         val blocks = mutableListOf<LayoutBlock>()
         val lines = text.replace("\r\n", "\n").lines()
@@ -63,7 +73,7 @@ object LayoutMarkup {
                 footnote.matches(chunk) -> footnote.matchEntire(chunk)!!.let { m ->
                     LayoutBlock(BlockType.FOOTNOTE, m.groupValues[2].trim(), number = m.groupValues[1])
                 }
-                else -> LayoutBlock(BlockType.PARAGRAPH, chunk.lines().joinToString(joiner) { it.trim() })
+                else -> styled(chunk.lines().joinToString(joiner) { it.trim() })
             }
         }
         while (i < lines.size) {
@@ -76,10 +86,10 @@ object LayoutMarkup {
                     i++
                     while (i < lines.size && lines[i].trim() != "[/boks]") { body += lines[i]; i++ }
                     val old = boxes.removeFirstOrNull()
-                    val paragraphs = body.joinToString("\n").split(Regex("\\n\\s*\\n")).map { p -> p.lines().joinToString(joiner) { it.trim() }.trim() }.filter { it.isNotEmpty() }
+                    val parts = body.joinToString("\n").split(Regex("\\n\\s*\\n")).map { p -> p.lines().joinToString(joiner) { it.trim() }.trim() }.filter { it.isNotEmpty() }
                     blocks += (old ?: LayoutBlock(BlockType.BOX)).copy(
                         title = start.groupValues.getOrNull(1)?.trim()?.ifEmpty { null },
-                        text = paragraphs.joinToString("\n\n"),
+                        text = parts.joinToString("\n\n"),
                     )
                 }
                 line.isEmpty() -> flushPara()

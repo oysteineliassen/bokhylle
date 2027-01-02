@@ -86,20 +86,24 @@ object SceneBreaks {
         return out
     }
 
-    private fun norm(s: String) = s.replace(PageLayout.FOOTNOTE_REF, "").lowercase().filter { it.isLetterOrDigit() }
+    internal fun norm(s: String) = s.replace(PageLayout.FOOTNOTE_REF, "").lowercase().filter { it.isLetterOrDigit() }
 
     /** Begynner avsnittet med linjen? Noen feilleste bokstaver godtas. */
-    private fun startsWith(paragraph: String, line: String): Boolean {
+    private fun startsWith(paragraph: String, line: String) = startScore(paragraph, line) >= 0.7
+
+    /** Hvor likt avsnittet begynner linjen (0–1). Korte avsnitt og linjer må være like i hele sin lengde. */
+    internal fun startScore(paragraph: String, line: String): Double {
         val p = norm(paragraph)
-        if (p.length < 14 || line.length < 14) return p.isNotEmpty() && p == line
-        return TextCleaner.similarity(p.take(14), line.take(14)) >= 0.7
+        if (p.length >= 14 && line.length >= 14) return TextCleaner.similarity(p.take(14), line.take(14))
+        if (p.isEmpty()) return 0.0
+        return if (p == line) 1.0 else if (minOf(p.length, line.length) < 6) 0.0 else TextCleaner.similarity(p, line).let { if (it >= 0.8) it else 0.0 }
     }
 
     /**
      * Er linjen den siste i avsnittet? Bare begynnelsen av linjen sammenlignes: på en bok som buer seg kan slutten av en
      * kort linje være blandet med nabolinjen.
      */
-    private fun endsWith(paragraph: String, line: String): Boolean {
+    internal fun endsWith(paragraph: String, line: String): Boolean {
         val tail = norm(paragraph).takeLast(75)
         val head = line.take(12)
         if (head.isEmpty()) return false
